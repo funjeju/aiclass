@@ -1151,3 +1151,43 @@ export function subscribeConversations(uid: string, callback: (conversations: Co
     callback(items.sort((a, b) => (b.lastAt?.toMillis?.() ?? 0) - (a.lastAt?.toMillis?.() ?? 0)))
   })
 }
+
+export interface MultiReport {
+  id: string
+  userId: string
+  title: string
+  reportType: string
+  purposeType: string
+  videos: { title: string; channel: string; thumbnail?: string }[]
+  report: any
+  relationship: any
+  isPublic: boolean
+  createdAt: any
+}
+
+export async function saveMultiReport(data: Omit<MultiReport, 'id' | 'createdAt'>): Promise<string> {
+  const ref = await addDoc(collection(db, 'multi_reports'), {
+    ...data,
+    createdAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
+export async function getMyMultiReports(userId: string): Promise<MultiReport[]> {
+  const q = query(collection(db, 'multi_reports'), where('userId', '==', userId), orderBy('createdAt', 'desc'), limit(50))
+  const snap = await getDocs(q)
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as MultiReport)
+}
+
+export async function copySummaryToFolder(summaryId: string, targetFolderId: string): Promise<string> {
+  const snap = await getDoc(doc(db, 'saved_summaries', summaryId))
+  if (!snap.exists()) throw new Error('Summary not found')
+  const data = snap.data()
+  const ref = await addDoc(collection(db, 'saved_summaries'), {
+    ...data,
+    folderId: targetFolderId,
+    createdAt: serverTimestamp(),
+    sortOrder: null,
+  })
+  return ref.id
+}

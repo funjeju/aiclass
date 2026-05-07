@@ -10,7 +10,7 @@ import {
   getPendingFriendRequests, acceptFriendRequest, rejectFriendRequest, getFriends,
   batchUpdateSortOrder, renameFolder, deleteFolder, createSharedFolder,
   updateFolderVisibility, cloneFolder, createFolder, updateUserAvatar,
-  createSharedFolderWithTree, updateFolderParent,
+  createSharedFolderWithTree, updateFolderParent, copySummaryToFolder,
   Folder, SavedSummary, FriendRequest,
 } from '@/lib/db'
 import { useAuth } from '@/providers/AuthProvider'
@@ -135,6 +135,88 @@ function FolderMoveDropdown({
         {folders.length === 0 && (
           <p className="px-3 py-2 text-xs text-[var(--text-subtle)]">폴더가 없습니다.</p>
         )}
+      </div>
+    </div>
+  )
+}
+
+// ── 다중 선택 폴더 모달 ──
+function BulkFolderModal({
+  action,
+  count,
+  folders,
+  onConfirm,
+  onClose,
+  processing,
+}: {
+  action: 'move' | 'copy'
+  count: number
+  folders: Folder[]
+  onConfirm: (folderId: string) => void
+  onClose: () => void
+  processing: boolean
+}) {
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<string | null>(null)
+
+  const filtered = search.trim()
+    ? folders.filter(f => f.name.toLowerCase().includes(search.toLowerCase()))
+    : folders
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl w-full max-w-sm p-6 flex flex-col gap-4 shadow-2xl">
+        <h2 className="text-white font-bold text-lg">
+          {action === 'move' ? '📁 폴더 이동' : '📋 폴더 복사'}
+        </h2>
+        <p className="text-zinc-400 text-sm">{count}개 항목을 {action === 'move' ? '이동' : '복사'}할 폴더를 선택하세요</p>
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="폴더 검색..."
+          autoFocus
+          className="w-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-orange-500/40"
+        />
+        <div className="max-h-60 overflow-y-auto space-y-1 pr-0.5">
+          {filtered.map(f => (
+            <button
+              key={f.id}
+              onClick={() => setSelected(f.id)}
+              style={{ paddingLeft: `${16 + (f.depth ?? 0) * 12}px` }}
+              className={`w-full text-left py-2.5 pr-4 rounded-xl text-sm flex items-center gap-2 transition-all ${
+                selected === f.id
+                  ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40'
+                  : 'text-zinc-400 hover:bg-[var(--bg-elevated)] hover:text-white border border-transparent'
+              }`}
+            >
+              <span>{selected === f.id ? '✓' : (f.depth ?? 0) > 0 ? '📂' : '📁'}</span>
+              <span className="truncate">{f.name}</span>
+            </button>
+          ))}
+          {filtered.length === 0 && (
+            <p className="text-zinc-600 text-sm text-center py-4">폴더가 없습니다.</p>
+          )}
+        </div>
+        <div className="flex gap-2 pt-1">
+          <button
+            onClick={onClose}
+            disabled={processing}
+            className="flex-1 py-2.5 rounded-xl border border-[var(--border-default)] text-zinc-400 hover:text-white text-sm font-medium transition-colors disabled:opacity-50"
+          >취소</button>
+          <button
+            onClick={() => selected && onConfirm(selected)}
+            disabled={!selected || processing}
+            className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2"
+          >
+            {processing && (
+              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+              </svg>
+            )}
+            {action === 'move' ? '이동하기' : '복사하기'}
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -661,6 +743,12 @@ export default function MyPage() {
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
 
+  // 다중 선택
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkAction, setBulkAction] = useState<'move' | 'copy' | null>(null)
+  const [bulkProcessing, setBulkProcessing] = useState(false)
+
   // 폴더 메뉴 외부 클릭 시 닫기
   useEffect(() => {
     if (!folderMenuId) return
@@ -822,8 +910,8 @@ export default function MyPage() {
     setCommittedQuery('')
   }
 
-  // ── 드래그 순서 변경 (특정 폴더에서만 활성화) ──
-  const canDrag = activeFolder !== 'all'
+  // ── 드래그 순서 변경 (특정 폴더에서만 활성화, 선택 모드 중 비활성) ──
+  const canDrag = activeFolder !== 'all' && !selectionMode
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     setDragId(id)
@@ -913,6 +1001,8 @@ export default function MyPage() {
     setSelectedCategory('all')
     setFolderMenuId(null)
     setShareOptionsId(null)
+    setSelectionMode(false)
+    setSelectedIds(new Set())
     // 사이드바에서 조상 폴더 자동 확장
     if (folderId !== 'all') {
       const path = getFolderPath(folders, folderId)
@@ -1096,6 +1186,72 @@ export default function MyPage() {
       return updated
     })
     setAllSummaries(update)
+  }
+
+  // ── 다중 선택 핸들러 ──
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectMode = () => {
+    if (selectionMode) {
+      setSelectionMode(false)
+      setSelectedIds(new Set())
+    } else {
+      setSelectionMode(true)
+    }
+  }
+
+  const handleBulkMove = async (targetFolderId: string) => {
+    setBulkProcessing(true)
+    try {
+      await Promise.all([...selectedIds].map(id => updateSummaryFolder(id, targetFolderId)))
+      const ids = new Set(selectedIds)
+      const update = (list: SavedSummary[]) =>
+        list.map(s => ids.has(s.id) ? { ...s, folderId: targetFolderId } : s)
+      setAllSummaries(update)
+      setSummaries(prev => {
+        const updated = update(prev)
+        if (activeFolder !== 'all') return updated.filter(s => s.folderId === activeFolder)
+        return updated
+      })
+      setSelectedIds(new Set())
+      setSelectionMode(false)
+      setBulkAction(null)
+    } catch {
+      alert('이동에 실패했습니다.')
+    } finally {
+      setBulkProcessing(false)
+    }
+  }
+
+  const handleBulkCopy = async (targetFolderId: string) => {
+    setBulkProcessing(true)
+    try {
+      const newItems = await Promise.all(
+        [...selectedIds].map(async id => {
+          const newId = await copySummaryToFolder(id, targetFolderId)
+          const original = allSummaries.find(s => s.id === id)
+          return original ? { ...original, id: newId, folderId: targetFolderId, createdAt: null } as SavedSummary : null
+        })
+      )
+      const valid = newItems.filter(Boolean) as SavedSummary[]
+      setAllSummaries(prev => [...prev, ...valid])
+      if (activeFolder === 'all' || activeFolder === targetFolderId) {
+        setSummaries(prev => [...prev, ...valid])
+      }
+      setSelectedIds(new Set())
+      setSelectionMode(false)
+      setBulkAction(null)
+    } catch {
+      alert('복사에 실패했습니다.')
+    } finally {
+      setBulkProcessing(false)
+    }
   }
 
   if (!authLoading && !user) {
@@ -1685,6 +1841,19 @@ export default function MyPage() {
               검색
             </button>
 
+            {/* 선택 모드 토글 */}
+            <button
+              onClick={toggleSelectMode}
+              className={`h-10 px-3 rounded-xl border text-sm font-medium transition-all shrink-0 ${
+                selectionMode
+                  ? 'border-orange-500/50 bg-orange-500/10 text-orange-300'
+                  : 'border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-white hover:border-[var(--border-strong)]'
+              }`}
+              title="항목 다중 선택"
+            >
+              {selectionMode ? '선택 중' : '선택'}
+            </button>
+
             {/* 카테고리 드롭다운 */}
             <div ref={catDropdownRef} className="relative shrink-0">
               <button
@@ -1800,6 +1969,52 @@ export default function MyPage() {
             </div>
           ) : summaries.length === 0 ? null : (
             <>
+              {/* 다중 선택 액션 바 */}
+              {selectionMode && (
+                <div className="sticky top-16 z-30 mb-4 bg-[var(--bg-base)]/95 backdrop-blur-md border border-[var(--border-strong)] rounded-2xl px-4 py-3 flex items-center gap-3 shadow-xl flex-wrap">
+                  <span className="text-white font-semibold text-sm shrink-0">
+                    {selectedIds.size > 0 ? `${selectedIds.size}개 선택됨` : '항목을 선택하세요'}
+                  </span>
+                  {selectedIds.size > 0 && (
+                    <button
+                      onClick={() => setSelectedIds(new Set(filteredSummaries.map(s => s.id)))}
+                      className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors shrink-0"
+                    >
+                      전체 선택
+                    </button>
+                  )}
+                  <div className="flex-1" />
+                  {selectedIds.size > 0 && (
+                    <>
+                      <button
+                        onClick={() => setBulkAction('copy')}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated-2)] text-white text-xs font-bold border border-[var(--border-default)] transition-colors shrink-0"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        선택 복사
+                      </button>
+                      <button
+                        onClick={() => setBulkAction('move')}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 text-xs font-bold border border-orange-500/30 transition-colors shrink-0"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                        </svg>
+                        선택 이동
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => { setSelectionMode(false); setSelectedIds(new Set()) }}
+                    className="text-zinc-500 hover:text-white text-xs transition-colors shrink-0 ml-1"
+                  >
+                    취소
+                  </button>
+                </div>
+              )}
+
               {/* 드래그 순서 변경 안내 + 필터 상태 */}
               <div className="flex items-center justify-between mb-4 min-h-[20px]">
                 <p className="text-[var(--text-subtle)] text-xs flex items-center gap-1.5">
@@ -1843,15 +2058,35 @@ export default function MyPage() {
                       key={item.id}
                       className={`relative group transition-all ${
                         canDrag ? 'cursor-default' : ''
-                      } ${dragOverId === item.id && dragId !== item.id ? 'ring-2 ring-orange-500 ring-offset-2 ring-offset-[#252423] rounded-[24px]' : ''}`}
+                      } ${dragOverId === item.id && dragId !== item.id ? 'ring-2 ring-orange-500 ring-offset-2 ring-offset-[#252423] rounded-[24px]' : ''} ${
+                        selectedIds.has(item.id) ? 'ring-2 ring-orange-500 ring-offset-2 ring-offset-[#252423] rounded-[24px]' : ''
+                      }`}
                       draggable={canDrag}
                       onDragStart={canDrag ? (e) => handleDragStart(e, item.id) : undefined}
                       onDragOver={canDrag ? (e) => handleDragOver(e, item.id) : undefined}
                       onDrop={canDrag ? (e) => handleDrop(e, item.id) : undefined}
                       onDragEnd={canDrag ? handleDragEnd : undefined}
                     >
-                      {/* 드래그 핸들 (PC) */}
-                      {canDrag && (
+                      {/* 체크박스 (선택 모드) */}
+                      {selectionMode && (
+                        <button
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSelect(item.id) }}
+                          className={`absolute top-3 left-3 z-20 w-6 h-6 rounded-full flex items-center justify-center border-2 transition-all shadow-md ${
+                            selectedIds.has(item.id)
+                              ? 'bg-orange-500 border-orange-500 text-white'
+                              : 'bg-black/60 border-white/60 hover:border-orange-400'
+                          }`}
+                        >
+                          {selectedIds.has(item.id) && (
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                      )}
+
+                      {/* 드래그 핸들 (PC, 선택 모드 아닐 때만) */}
+                      {canDrag && !selectionMode && (
                         <div
                           className="absolute left-2 top-1/2 -translate-y-1/2 z-10 hidden md:flex items-center justify-center w-6 h-10 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing text-[var(--text-subtle)] hover:text-white"
                           title="드래그해서 순서 변경"
@@ -1866,8 +2101,12 @@ export default function MyPage() {
 
                       <Link
                         href={`/result/${item.sessionId}`}
-                        className={`block rounded-[24px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] overflow-hidden hover:border-[var(--border-strong)] transition-all hover:-translate-y-1 shadow-lg ${dragId === item.id ? 'opacity-40 scale-95' : ''}`}
-                        onClick={dragId ? (e) => e.preventDefault() : undefined}
+                        className={`block rounded-[24px] bg-[var(--bg-elevated)] border overflow-hidden transition-all shadow-lg ${
+                          selectedIds.has(item.id)
+                            ? 'border-orange-500/40 bg-orange-500/5'
+                            : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] hover:-translate-y-1'
+                        } ${dragId === item.id ? 'opacity-40 scale-95' : ''}`}
+                        onClick={selectionMode ? (e) => { e.preventDefault(); toggleSelect(item.id) } : dragId ? (e) => e.preventDefault() : undefined}
                       >
                         <div className="relative overflow-hidden bg-[var(--bg-surface)]">
                           <img
@@ -1980,6 +2219,17 @@ export default function MyPage() {
         </main>
       </div>
       </>
+      )}
+
+      {bulkAction && (
+        <BulkFolderModal
+          action={bulkAction}
+          count={selectedIds.size}
+          folders={folders}
+          onConfirm={bulkAction === 'move' ? handleBulkMove : handleBulkCopy}
+          onClose={() => setBulkAction(null)}
+          processing={bulkProcessing}
+        />
       )}
 
       <FloatingChat summaries={allSummaries} source="mypage" userId={user?.uid || getLocalUserId()} />
