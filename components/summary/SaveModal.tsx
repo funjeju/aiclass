@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getLocalUserId } from '@/lib/user'
-import { getUserFolders, createFolder, saveSummary, upsertUserProfile, getSavedSummaryByVideoId, updateSavedSummary, Folder } from '@/lib/db'
+import { getUserFolders, createFolder, saveSummary, upsertUserProfile, getSavedFolderIdsByVideoId, Folder } from '@/lib/db'
 import { useAuth } from '@/providers/AuthProvider'
 
 function withTimeout<T>(promise: Promise<T>, ms = 8000): Promise<T> {
@@ -40,10 +40,10 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
   const { user, openAuthModal } = useAuth()
   const [folders, setFolders] = useState<Folder[]>([])
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState<string | null>(null) // 저장 중인 folderId
   const [newFolderName, setNewFolderName] = useState('')
   const [isPublic, setIsPublic] = useState(false)
-  const [duplicateInfo, setDuplicateInfo] = useState<{ id: string; folderId: string } | null>(null)
+  const [savedFolderIds, setSavedFolderIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<SortKey>('date_desc')
 
@@ -51,12 +51,14 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
     const fetchFolders = async () => {
       try {
         const uid = getLocalUserId()
-        const [list, existing] = await Promise.all([
+        const [list, savedIds] = await Promise.all([
           withTimeout(getUserFolders(uid), 6000),
-          user && data.videoId ? getSavedSummaryByVideoId(uid, data.videoId).catch(() => null) : null,
+          user && data.videoId
+            ? getSavedFolderIdsByVideoId(uid, data.videoId).catch(() => new Set<string>())
+            : Promise.resolve(new Set<string>()),
         ])
         setFolders(list)
-        if (existing) setDuplicateInfo({ id: existing.id, folderId: existing.folderId })
+        setSavedFolderIds(savedIds)
       } catch (e) {
         console.error('Failed to load folders:', e)
       } finally {
@@ -82,112 +84,75 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
   }
 
   const handleSaveToFolder = async (folderId: string) => {
-    setSaving(true)
+    if (savedFolderIds.has(folderId)) return // 이미 저장된 폴더는 무시
+    setSaving(folderId)
     try {
       const uid = getLocalUserId()
       if (user) await upsertUserProfile({ uid: user.uid, displayName: user.displayName || '', photoURL: user.photoURL || '' })
 
-      let savedId = ''
-      if (duplicateInfo) {
-        await withTimeout(updateSavedSummary(duplicateInfo.id, {
-          sessionId: data.sessionId,
-          folderId,
-          title: data.title,
-          channel: data.channel,
-          thumbnail: data.thumbnail,
-          category: data.category,
-          summary: data.summary ?? null,
-          square_meta: data.summary?.square_meta,
-          transcript: data.transcript,
-          transcriptSource: data.transcriptSource,
-          isPublic,
-        }))
-        doEmbed(duplicateInfo.id)
-        savedId = duplicateInfo.id
-      } else {
-        const docId = await withTimeout(saveSummary({
-          userId: uid,
-          userDisplayName: user?.displayName || '',
-          userPhotoURL: user?.photoURL || '',
-          folderId,
-          sessionId: data.sessionId,
-          videoId: data.videoId,
-          title: data.title,
-          channel: data.channel,
-          thumbnail: data.thumbnail,
-          category: data.category,
-          summary: data.summary ?? null,
-          square_meta: data.summary?.square_meta,
-          transcript: data.transcript,
-          transcriptSource: data.transcriptSource,
-          isPublic,
-        }))
-        doEmbed(docId)
-        savedId = docId
-      }
-      alert(duplicateInfo ? '기존 항목이 업데이트되었습니다!' : '저장되었습니다!')
-      onClose({ id: savedId, folderId, isPublic })
+      const docId = await withTimeout(saveSummary({
+        userId: uid,
+        userDisplayName: user?.displayName || '',
+        userPhotoURL: user?.photoURL || '',
+        folderId,
+        sessionId: data.sessionId,
+        videoId: data.videoId,
+        title: data.title,
+        channel: data.channel,
+        thumbnail: data.thumbnail,
+        category: data.category,
+        summary: data.summary ?? null,
+        square_meta: data.summary?.square_meta,
+        transcript: data.transcript,
+        transcriptSource: data.transcriptSource,
+        isPublic,
+      }))
+      doEmbed(docId)
+      setSavedFolderIds(prev => new Set([...prev, folderId]))
+      onClose({ id: docId, folderId, isPublic })
     } catch (e) {
       console.error('Save error:', e)
-      alert((e as Error).message || '저장에 실패했습니다. DB 연결을 확인해주세요.')
+      alert((e as Error).message || '저장에 실패했습니다.')
     } finally {
-      setSaving(false)
+      setSaving(null)
     }
   }
 
   const handleCreateAndSave = async () => {
     if (!newFolderName.trim()) return
-    setSaving(true)
+    setSaving('new')
     try {
       const uid = getLocalUserId()
       const newFolder = await withTimeout(createFolder(uid, newFolderName.trim()))
       if (user) await upsertUserProfile({ uid: user.uid, displayName: user.displayName || '', photoURL: user.photoURL || '' })
 
-      let savedId2 = ''
-      if (duplicateInfo) {
-        await withTimeout(updateSavedSummary(duplicateInfo.id, {
-          sessionId: data.sessionId,
-          folderId: newFolder.id,
-          title: data.title,
-          channel: data.channel,
-          thumbnail: data.thumbnail,
-          category: data.category,
-          summary: data.summary ?? null,
-          square_meta: data.summary?.square_meta,
-          transcript: data.transcript,
-          transcriptSource: data.transcriptSource,
-          isPublic,
-        }))
-        doEmbed(duplicateInfo.id)
-        savedId2 = duplicateInfo.id
-      } else {
-        const docId2 = await withTimeout(saveSummary({
-          userId: uid,
-          userDisplayName: user?.displayName || '',
-          userPhotoURL: user?.photoURL || '',
-          folderId: newFolder.id,
-          sessionId: data.sessionId,
-          videoId: data.videoId,
-          title: data.title,
-          channel: data.channel,
-          thumbnail: data.thumbnail,
-          category: data.category,
-          summary: data.summary ?? null,
-          square_meta: data.summary?.square_meta,
-          transcript: data.transcript,
-          transcriptSource: data.transcriptSource,
-          isPublic,
-        }))
-        doEmbed(docId2)
-        savedId2 = docId2
-      }
-      alert(duplicateInfo ? '기존 항목이 업데이트되었습니다!' : '저장되었습니다!')
-      onClose({ id: savedId2, folderId: newFolder.id, isPublic })
+      const docId = await withTimeout(saveSummary({
+        userId: uid,
+        userDisplayName: user?.displayName || '',
+        userPhotoURL: user?.photoURL || '',
+        folderId: newFolder.id,
+        sessionId: data.sessionId,
+        videoId: data.videoId,
+        title: data.title,
+        channel: data.channel,
+        thumbnail: data.thumbnail,
+        category: data.category,
+        summary: data.summary ?? null,
+        square_meta: data.summary?.square_meta,
+        transcript: data.transcript,
+        transcriptSource: data.transcriptSource,
+        isPublic,
+      }))
+      doEmbed(docId)
+      setFolders(prev => [newFolder, ...prev])
+      setSavedFolderIds(prev => new Set([...prev, newFolder.id]))
+      setNewFolderName('')
+      onClose({ id: docId, folderId: newFolder.id, isPublic })
     } catch (e) {
       console.error('Create and save error:', e)
-      alert((e as Error).message || '저장에 실패했습니다. DB 연결을 확인해주세요.')
+      alert((e as Error).message || '저장에 실패했습니다.')
     } finally {
-      setSaving(false)
+      setSaving(null)
     }
   }
 
@@ -195,16 +160,6 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
     <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl w-full max-w-md p-6 flex flex-col gap-5 shadow-2xl">
         <h2 className="text-xl font-bold text-white text-center">라이브러리에 저장</h2>
-
-        {/* 중복 영상 안내 */}
-        {duplicateInfo && (
-          <div className="flex items-start gap-2.5 bg-amber-500/10 border border-amber-500/25 rounded-2xl px-4 py-3">
-            <span className="text-base shrink-0">🔄</span>
-            <p className="text-amber-300 text-xs leading-relaxed">
-              이미 저장된 영상입니다. 저장하면 <span className="font-bold">기존 항목이 최신 분석 내용으로 업데이트</span>됩니다.
-            </p>
-          </div>
-        )}
 
         {/* 비회원: 로그인 유도 */}
         {!user && (
@@ -244,6 +199,16 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
             </button>
           </div>
 
+          {/* 이미 저장된 폴더 수 안내 */}
+          {savedFolderIds.size > 0 && (
+            <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
+              <span className="text-emerald-400 text-sm">✓</span>
+              <p className="text-emerald-300 text-xs">
+                {savedFolderIds.size}개 폴더에 저장됨 — 다른 폴더에 추가할 수 있어요
+              </p>
+            </div>
+          )}
+
           {/* 검색 + 정렬 */}
           <div className="flex gap-2">
             <Input
@@ -269,17 +234,26 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
             {loading ? (
               <p className="text-center text-sm text-[var(--text-subtle)] py-4">폴더 불러오는 중...</p>
             ) : filteredFolders.length > 0 ? (
-              filteredFolders.map(f => (
-                <Button
-                  key={f.id}
-                  variant="outline"
-                  className="w-full h-11 justify-start px-4 border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated-2)] hover:text-white text-[var(--text-muted)]"
-                  onClick={() => handleSaveToFolder(f.id)}
-                  disabled={saving}
-                >
-                  📁 {f.name}
-                </Button>
-              ))
+              filteredFolders.map(f => {
+                const already = savedFolderIds.has(f.id)
+                const isSaving = saving === f.id
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => handleSaveToFolder(f.id)}
+                    disabled={already || !!saving}
+                    className={`w-full h-11 flex items-center justify-between px-4 rounded-xl border text-sm font-medium transition-all ${
+                      already
+                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 cursor-default'
+                        : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--bg-elevated-2)] hover:text-white'
+                    }`}
+                  >
+                    <span>{already ? '✓' : '📁'} {f.name}</span>
+                    {isSaving && <span className="text-xs text-orange-400 animate-pulse">저장 중...</span>}
+                    {already && <span className="text-xs text-emerald-500/60">저장됨</span>}
+                  </button>
+                )
+              })
             ) : search.trim() ? (
               <p className="text-center text-sm text-[var(--text-subtle)] py-4">"{search}"에 해당하는 폴더가 없습니다.</p>
             ) : (
@@ -299,13 +273,13 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
             <Button
               className="h-11 bg-zinc-700 text-white hover:bg-zinc-600 shrink-0"
               onClick={handleCreateAndSave}
-              disabled={saving || !newFolderName.trim()}
+              disabled={!!saving || !newFolderName.trim()}
             >
-              만들고 저장
+              {saving === 'new' ? '저장 중...' : '만들고 저장'}
             </Button>
           </div>
 
-          <Button variant="ghost" className="w-full text-zinc-500 hover:text-zinc-300" onClick={() => onClose()} disabled={saving}>
+          <Button variant="ghost" className="w-full text-zinc-500 hover:text-zinc-300" onClick={() => onClose()} disabled={!!saving}>
             취소
           </Button>
         </>)}

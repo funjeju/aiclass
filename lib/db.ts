@@ -469,6 +469,18 @@ export async function getSavedSummaryByVideoId(userId: string, videoId: string):
   return { id: snap.docs[0].id, ...snap.docs[0].data() } as SavedSummary
 }
 
+// 동일 영상이 저장된 모든 폴더 ID 목록 반환
+export async function getSavedFolderIdsByVideoId(userId: string, videoId: string): Promise<Set<string>> {
+  if (!videoId) return new Set()
+  const q = query(
+    collection(db, 'saved_summaries'),
+    where('userId', '==', userId),
+    where('videoId', '==', videoId)
+  )
+  const snap = await getDocs(q)
+  return new Set(snap.docs.map(d => d.data().folderId as string).filter(Boolean))
+}
+
 export async function updateSavedSummary(id: string, data: Partial<SavedSummary>): Promise<void> {
   const { id: _id, ...rest } = data as any
   await updateDoc(doc(db, 'saved_summaries', id), {
