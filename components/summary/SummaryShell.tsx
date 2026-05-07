@@ -33,11 +33,18 @@ interface Props {
   thumbnail?: string
 }
 
+const CATEGORY_KO: Record<string, string> = {
+  recipe: '요리', english: '영어', learning: '학습', news: '뉴스',
+  selfdev: '자기계발', travel: '여행', story: '스토리', tips: '팁', report: '보고서', voice: '음성메모',
+}
+
 export default function SummaryShell({ category, summary, onSeek, sessionId, commentCounts, onComment, transcriptSource, videoId, thumbnail }: Props) {
   const hideTimestamp = transcriptSource === 'web'
   const showTranslate = isLikelyForeign(summary)
   const sharedProps = { sessionId, commentCounts, onComment, hideTimestamp, showTranslate }
-  switch (category) {
+  const catKo = CATEGORY_KO[category] ?? 'AI 요약'
+
+  const inner = (() => { switch (category) {
     case 'recipe':
       return <RecipeSummary data={summary as RecipeSummaryType} onSeek={onSeek} {...sharedProps} />
     case 'english':
@@ -58,5 +65,15 @@ export default function SummaryShell({ category, summary, onSeek, sessionId, com
       return <VoiceSummary data={summary as VoiceSummaryType} />
     case 'report':
       return <ReportSummary data={summary as ReportSummaryType} onSeek={onSeek} {...sharedProps} />
-  }
-}
+  } })()
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/20 tracking-wide">
+          쏙튜브 {catKo}
+        </span>
+      </div>
+      {inner}
+    </div>
+  )

@@ -57,11 +57,11 @@ async function getOgData(sessionId: string) {
       report:  ['보고서', '분석', '리서치'],
     }
 
-    const fallbackDesc = `${CATEGORY_FEATURED[category] ?? 'AI 요약'} — ${title} (${channel}) | SSOKTUBE`
+    const fallbackDesc = `${CATEGORY_FEATURED[category] ?? 'AI 요약'} — ${title} (${channel}) | 쏙튜브 SSOKTUBE`
     const description = contextSummary
-      ? `${contextSummary.slice(0, 150)}… | SSOKTUBE`
+      ? `${contextSummary.slice(0, 150)}… | 쏙튜브 SSOKTUBE`
       : fallbackDesc
-    const keywords = [...(CATEGORY_KEYWORDS[category] ?? []), 'AI 요약', '유튜브 요약', '유튜브', title, channel]
+    const keywords = [...(CATEGORY_KEYWORDS[category] ?? []), '쏙튜브', 'AI 요약', '유튜브 요약', '유튜브', title, channel]
 
     return { title, thumbnail, channel, category, videoPublishedAt, summarizedAt, videoId, description, keywords }
   } catch {
@@ -77,12 +77,17 @@ export async function generateMetadata(
 
   if (!og?.title) {
     return {
-      title: 'SSOKTUBE',
+      title: '쏙튜브 SSOKTUBE',
       description: '유튜브를 SSOK쏙 내 지식을 SSUK쑥',
     }
   }
 
-  const pageTitle = og.title
+  const CATEGORY_LABEL: Record<string, string> = {
+    recipe: '요리', english: '영어', learning: '학습', news: '뉴스',
+    selfdev: '자기계발', travel: '여행', story: '스토리', tips: '팁', report: '보고서',
+  }
+  const catLabel = CATEGORY_LABEL[og.category] ?? 'AI 요약'
+  const pageTitle = `[쏙튜브 ${catLabel}] ${og.title}`
   const ogImage = og.thumbnail && !og.thumbnail.startsWith('data:') ? og.thumbnail : null
 
   return {
