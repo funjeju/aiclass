@@ -77,3 +77,4 @@ export default function SummaryShell({ category, summary, onSeek, sessionId, com
       {inner}
     </div>
   )
+}
