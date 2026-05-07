@@ -1039,16 +1039,19 @@ export async function getSavedSummariesByFolder(userId: string, folderId: string
       return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
     })
   } else {
-    // 타인은 반드시 isPublic == true 가 쿼리에 포함되어야 함
-    const qPublic = query(savedRef, where('isPublic', '==', true))
-    const snap = await getDocs(qPublic)
-    const publicItems = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as SavedSummary))
-    
-    return publicItems.filter(item => {
-      if (item.userId !== userId) return false
-      if (folderId !== 'all' && item.folderId !== folderId) return false
-      return true
-    })
+    if (folderId === 'all') {
+      // 전체 조회: 공개 항목만
+      const q = query(savedRef, where('userId', '==', userId), where('isPublic', '==', true))
+      const snap = await getDocs(q)
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as SavedSummary))
+        .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+    } else {
+      // 특정 폴더: Firestore 보안 규칙(친구 관계)이 허용하면 isPublic 무관하게 읽기 허용
+      const q = query(savedRef, where('userId', '==', userId), where('folderId', '==', folderId))
+      const snap = await getDocs(q)
+      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as SavedSummary))
+        .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+    }
   }
 }
 
