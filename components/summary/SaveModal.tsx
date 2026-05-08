@@ -109,7 +109,7 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
       }))
       doEmbed(docId)
       setSavedFolderIds(prev => new Set([...prev, folderId]))
-      onClose({ id: docId, folderId, isPublic })
+      setTimeout(() => onClose({ id: docId, folderId, isPublic }), 700)
     } catch (e) {
       console.error('Save error:', e)
       alert((e as Error).message || '저장에 실패했습니다.')
@@ -147,7 +147,7 @@ export default function SaveModal({ data, onClose }: { data: any, onClose: (save
       setFolders(prev => [newFolder, ...prev])
       setSavedFolderIds(prev => new Set([...prev, newFolder.id]))
       setNewFolderName('')
-      onClose({ id: docId, folderId: newFolder.id, isPublic })
+      setTimeout(() => onClose({ id: docId, folderId: newFolder.id, isPublic }), 700)
     } catch (e) {
       console.error('Create and save error:', e)
       alert((e as Error).message || '저장에 실패했습니다.')
