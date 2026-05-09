@@ -79,7 +79,7 @@ ${contextList}
       systemInstruction,
       generationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 256,
+        maxOutputTokens: 512,
         // @ts-expect-error thinkingConfig not yet in types
         thinkingConfig: { thinkingBudget: 0 },
       },
@@ -95,11 +95,12 @@ ${contextList}
     const rawText = result.response.text()
 
     let relatedIds: string[] = []
-    const relatedMatch = rawText.match(/\[RELATED:([^\]]*)\]/)
+    // ']' 없이 잘린 경우도 매칭 (maxOutputTokens 초과 시 닫는 괄호 누락)
+    const relatedMatch = rawText.match(/\[RELATED:([^\]]*)\]?/)
     if (relatedMatch && relatedMatch[1].trim()) {
-      relatedIds = relatedMatch[1].split(',').map(id => id.trim()).filter(Boolean)
+      relatedIds = relatedMatch[1].split(',').map(id => id.trim()).filter(Boolean).slice(0, 8)
     }
-    const text = rawText.replace(/\[RELATED:[^\]]*\]/g, '').trim()
+    const text = rawText.replace(/\[RELATED:[^\]]*\]?/g, '').trim()
 
     return NextResponse.json({ text, relatedIds })
   } catch (e) {

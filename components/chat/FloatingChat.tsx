@@ -186,6 +186,8 @@ export default function FloatingChat({ summaries, source }: FloatingChatProps) {
   const [loading, setLoading] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // 직전 검색에서 사용한 후보 목록 — 대화 이어가기 시 재활용
+  const lastCandidatesRef = useRef<SummaryMeta[]>([])
 
   const contextLabel = source === 'mypage' ? '내 라이브러리' : '스퀘어'
 
@@ -217,7 +219,18 @@ export default function FloatingChat({ summaries, source }: FloatingChatProps) {
 
     try {
       // ── 1단계: 클라이언트 키워드 필터 (전체 → 50개 후보) ──
-      const summaryMeta = buildCandidates(summaries, query, 50)
+      const fresh = buildCandidates(summaries, query, 50)
+      // 후속 질문(대화 이어가기)일 때 이전 후보와 병합 — 새 검색 의도가 없어도 맥락 유지
+      let summaryMeta = fresh
+      if (messages.length > 0 && lastCandidatesRef.current.length > 0) {
+        const freshIds = new Set(fresh.map(m => m.id))
+        const merged = [
+          ...fresh,
+          ...lastCandidatesRef.current.filter(m => !freshIds.has(m.id)),
+        ].slice(0, 50)
+        summaryMeta = merged
+      }
+      lastCandidatesRef.current = summaryMeta
 
       // ── 2단계: Gemini 시맨틱 랭킹 ──
       const res = await fetch('/api/chat', {
@@ -281,7 +294,7 @@ export default function FloatingChat({ summaries, source }: FloatingChatProps) {
             </div>
             {messages.length > 0 && (
               <button
-                onClick={() => setMessages([])}
+                onClick={() => { setMessages([]); lastCandidatesRef.current = [] }}
                 className="text-[var(--text-subtle)] hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-[var(--overlay-subtle)] transition-colors"
               >
                 초기화
