@@ -278,6 +278,7 @@ export interface TranscriptResult {
   text: string
   source: string
   lang: 'ko' | 'en' | 'other'
+  pipelineLog?: string[]
 }
 
 async function getTranscriptViaGeminiSTT(videoId: string): Promise<string> {
@@ -393,7 +394,7 @@ export async function getTranscript(videoId: string, options?: { durationSeconds
       }
 
       console.log('[Transcript] ✅ SocialKit 성공')
-      return { text, source: 'SocialKit', lang }
+      return { text, source: 'SocialKit', lang, pipelineLog: errors }
     } catch (e) {
       const msg = (e as Error).message
       if (msg !== 'LOW_QUALITY_CAPTIONS') {
@@ -429,7 +430,7 @@ export async function getTranscript(videoId: string, options?: { durationSeconds
       }
 
       console.log('[Transcript] ✅ Supadata 성공')
-      return { text, source: 'Supadata', lang }
+      return { text, source: 'Supadata', lang, pipelineLog: errors }
     } catch (e) {
       const msg = (e as Error).message
       if (msg !== 'LOW_QUALITY_CAPTIONS') {
@@ -460,7 +461,7 @@ export async function getTranscript(videoId: string, options?: { durationSeconds
       console.log(`[Transcript] Trying: Gemini STT (SocialKit MP3 → File API) for ${videoId} (${Math.round(durationSeconds / 60)}분)`)
       const text = await getTranscriptViaGeminiSTT(videoId)
       console.log(`[Transcript] ✅ Gemini STT 성공 (${text.length}자)`)
-      return { text, source: 'Gemini STT', lang: detectTranscriptLang(text) }
+      return { text, source: 'Gemini STT', lang: detectTranscriptLang(text), pipelineLog: errors }
     } catch (e) {
       const msg = (e as Error).message
       console.error(`[Transcript] ❌ Gemini STT 실패: ${msg}`)
@@ -473,7 +474,7 @@ export async function getTranscript(videoId: string, options?: { durationSeconds
     console.log(`[Transcript] Trying: youtube-transcript (local) for ${videoId}`)
     const text = await getTranscriptLocal(videoId)
     console.log('[Transcript] ✅ Local 성공')
-    return { text, source: 'youtube-transcript (local)', lang: detectTranscriptLang(text) }
+    return { text, source: 'youtube-transcript (local)', lang: detectTranscriptLang(text), pipelineLog: errors }
   } catch (e) {
     errors.push(`local: ${(e as Error).message}`)
   }

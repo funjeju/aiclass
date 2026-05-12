@@ -280,6 +280,12 @@ export default function UrlInput() {
       if (!res.ok) { const d = await res.json(); throw new Error(d.error || '오류가 발생했습니다.') }
       const data = await res.json()
 
+      // 자막 파이프라인 로그 브라우저 콘솔 출력
+      if (data.transcriptPipelineLog?.length) {
+        console.warn('[Transcript Pipeline] 실패 단계:', data.transcriptPipelineLog)
+      }
+      console.info(`[Transcript Pipeline] 최종 소스: ${data.transcriptSource}`)
+
       // 비한국어 자막 감지 → 언어 선택 모달 표시
       if (data.needsLangChoice) {
         setLoading(false)
@@ -330,6 +336,10 @@ export default function UrlInput() {
       if (!res.ok) { const d = await res.json(); throw new Error(d.error || '오류가 발생했습니다.') }
       setStep(5)
       const data = await res.json()
+      if (data.transcriptPipelineLog?.length) {
+        console.warn('[Transcript Pipeline] 실패 단계:', data.transcriptPipelineLog)
+      }
+      console.info(`[Transcript Pipeline] 최종 소스: ${data.transcriptSource}`)
       finalizeSummary(data)
     } catch (err) {
       if ((err as Error).name === 'AbortError') return

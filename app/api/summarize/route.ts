@@ -546,6 +546,7 @@ export async function POST(req: NextRequest) {
       ...(transcriptOriginal ? { transcriptOriginal } : {}),
       transcriptSource,
       transcriptWarning,
+      transcriptPipelineLog: transcriptResult.pipelineLog ?? [],
       videoPublishedAt: videoInfo.publishedAt || '',
       ytViewCount: videoInfo.ytViewCount ?? 0,
       summarizedAt: new Date().toISOString(),
