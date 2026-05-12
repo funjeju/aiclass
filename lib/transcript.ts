@@ -67,37 +67,6 @@ export function detectTranscriptLang(text: string): 'ko' | 'en' | 'other' {
 }
 
 // ─────────────────────────────────────────────
-// [1단계] Cloudflare Worker
-// - InnerTube API → watch 페이지 파싱 2단계 내부 전략
-// - NO_CAPTIONS: 자막 트랙 없음 (STT 필요 신호)
-// - FETCH_FAILED: YouTube 접근 실패 → SocialKit 폴백
-// ─────────────────────────────────────────────
-async function getTranscriptViaCFWorker(videoId: string): Promise<{ text: string; noCaption?: boolean }> {
-  const workerUrl = process.env.CLOUDFLARE_WORKER_URL
-  if (!workerUrl) throw new Error('CF_WORKER_NOT_CONFIGURED')
-
-  const res = await fetch(`${workerUrl}?videoId=${videoId}`, {
-    signal: AbortSignal.timeout(20000),
-  })
-
-  const data = await res.json() as { transcript?: string; error?: string; details?: unknown }
-
-  if (res.status === 404 && data.error === 'NO_CAPTIONS') {
-    // 자막 트랙 자체 없음 — SocialKit STT로 바로 넘어가야 함
-    const err = new Error('CF_NO_CAPTIONS') as Error & { noCaption: boolean }
-    err.noCaption = true
-    throw err
-  }
-
-  if (!res.ok || !data.transcript) {
-    console.warn(`[CF Worker] 실패 details:`, JSON.stringify(data.details))
-    throw new Error(`CF_FAILED: ${data.error ?? res.status}`)
-  }
-
-  return { text: data.transcript }
-}
-
-// ─────────────────────────────────────────────
 // [2단계] SocialKit API
 // - 자막 있는 영상: 자막 직접 추출
 // - 자막 없는 영상: 오디오 다운로드 후 Whisper STT 변환
@@ -114,7 +83,7 @@ async function getTranscriptViaSocialKit(videoId: string): Promise<string> {
     `https://api.socialkit.dev/youtube/transcript?url=${encodeURIComponent(videoUrl)}`,
     {
       headers: { 'x-access-key': apiKey },
-      signal: AbortSignal.timeout(25000),  // 25초 — 자막 있으면 1~3초 내 응답, 없으면 빠른 404 실패
+      signal: AbortSignal.timeout(8000),  // 8초 — 자막 있으면 1~3초 내 응답, 없으면 빠른 404 실패. 오작동 시 빠른 Supadata 전환
     }
   )
 

@@ -179,8 +179,9 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
     if (!data) return
     const log = (data as any).transcriptPipelineLog as string[] | undefined
     const src = (data as any).transcriptSource as string | undefined
+    const firstLine = (data as any).transcript?.split('\n')?.[0] ?? ''
+    console.warn(`[Transcript Pipeline] 소스: ${src ?? '(없음)'} | 첫줄: ${firstLine.slice(0, 60)}`)
     if (log?.length) console.warn('[Transcript Pipeline] 실패 단계:', log)
-    console.info(`[Transcript Pipeline] 최종 소스: ${src ?? '(없음)'}`)
   }, [data])
 
   // 퀴즈 완료 횟수 복원 (새로고침해도 재도전 버튼 유지)
