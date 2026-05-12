@@ -416,7 +416,7 @@ export async function POST(req: NextRequest) {
             if (e.message === 'LONG_VIDEO_NO_CAPTIONS') throw e
             if (e.message === 'STT_VIP_REQUIRED') throw e
             console.warn(`[Summarize] ⚠️ 자막 추출 실패 (${videoId}): ${e.message} — 영상 설명 및 댓글 요약으로 대체합니다.`)
-            return { text: '', source: 'none', lang: 'ko' as const }
+            return { text: '', source: 'none', lang: 'ko' as const, pipelineLog: [] as string[] }
           }),
       fetchVideoComments(videoId).catch(() => ({ popular: [], recent: [], combined: [] })),
     ])

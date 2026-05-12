@@ -163,7 +163,7 @@ async function getTranscriptViaSocialKit(videoId: string): Promise<string> {
   if (segs && segs.length > 0) {
     console.log(`[SocialKit] ✅ 세그먼트 ${segs.length}개 추출 완료 (${elapsed}s)`)
     return segs
-      .map(s => `[${s.timestamp}] ${s.text.replace(/\n/g, ' ').trim()}`)
+      .map(s => `[${formatTimestamp(s.start)}] ${s.text.replace(/\n/g, ' ').trim()}`)
       .filter(line => line.length > 10)
       .join('\n')
   }
