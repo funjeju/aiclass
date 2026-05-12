@@ -1501,7 +1501,11 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
                 const parsed: { ts: string; text: string }[] = []
                 for (const line of lines) {
                   const m = line.match(/^\[([\d:]+)\]\s(.*)/)
-                  if (m) parsed.push({ ts: m[1], text: m[2].trim() })
+                  if (m) {
+                    parsed.push({ ts: m[1], text: m[2].trim() })
+                  } else if (line.trim()) {
+                    parsed.push({ ts: '', text: line.trim() })
+                  }
                 }
 
                 const CHUNK_SIZE = 150
@@ -1522,12 +1526,16 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
 
                 return chunks.map((chunk, idx) => (
                   <div key={idx} className="flex gap-3 items-start group">
-                    <button
-                      onClick={() => handleSeek(chunk.ts)}
-                      className="shrink-0 text-orange-400 hover:text-orange-300 font-mono text-xs mt-1 hover:underline"
-                    >
-                      {chunk.ts}
-                    </button>
+                    {chunk.ts ? (
+                      <button
+                        onClick={() => handleSeek(chunk.ts)}
+                        className="shrink-0 text-orange-400 hover:text-orange-300 font-mono text-xs mt-1 hover:underline"
+                      >
+                        {chunk.ts}
+                      </button>
+                    ) : (
+                      <span className="shrink-0 w-10" />
+                    )}
                     <p className="text-[var(--text-primary)] text-sm leading-relaxed group-hover:text-white transition-colors">
                       {chunk.text}
                     </p>
