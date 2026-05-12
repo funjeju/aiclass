@@ -162,6 +162,7 @@ async function getTranscriptViaSocialKit(videoId: string): Promise<string> {
   const segs = data.data.transcriptSegments
   if (segs && segs.length > 0) {
     console.log(`[SocialKit] ✅ 세그먼트 ${segs.length}개 추출 완료 (${elapsed}s)`)
+    console.log(`[SocialKit] 첫 세그먼트 raw:`, JSON.stringify(segs[0]))
     return segs
       .map(s => `[${formatTimestamp(s.start)}] ${s.text.replace(/\n/g, ' ').trim()}`)
       .filter(line => line.length > 10)
@@ -221,6 +222,7 @@ async function getTranscriptViaSupadata(videoId: string): Promise<string> {
   // Array of segments → 타임스탬프 포맷 (offset은 초 단위)
   if (Array.isArray(data.content) && data.content.length > 0) {
     console.log(`[Supadata] ✅ 세그먼트 ${data.content.length}개 (${elapsed}s)`)
+    console.log(`[Supadata] 첫 세그먼트 raw:`, JSON.stringify(data.content[0]))
     return data.content
       .map(s => `[${formatTimestamp(s.offset)}] ${s.text.replace(/\n/g, ' ').trim()}`)
       .filter(line => line.length > 10)
@@ -279,6 +281,7 @@ export interface TranscriptResult {
   source: string
   lang: 'ko' | 'en' | 'other'
   pipelineLog?: string[]
+  debug?: Record<string, unknown>
 }
 
 async function getTranscriptViaGeminiSTT(videoId: string): Promise<string> {

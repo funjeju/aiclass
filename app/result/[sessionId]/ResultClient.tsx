@@ -174,6 +174,15 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
     return secs >= 1800  // 30분 이상
   }, [data?.transcript])
 
+  // 자막 파이프라인 로그
+  useEffect(() => {
+    if (!data) return
+    const log = (data as any).transcriptPipelineLog as string[] | undefined
+    const src = (data as any).transcriptSource as string | undefined
+    if (log?.length) console.warn('[Transcript Pipeline] 실패 단계:', log)
+    console.info(`[Transcript Pipeline] 최종 소스: ${src ?? '(없음)'}`)
+  }, [data])
+
   // 퀴즈 완료 횟수 복원 (새로고침해도 재도전 버튼 유지)
   useEffect(() => {
     if (!sessionId) return
