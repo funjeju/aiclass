@@ -2,11 +2,9 @@
  * lib/transcript.ts
  * YouTube 자막 추출 파이프라인
  *
- * [1단계] Cloudflare Worker — watch 페이지 파싱 + InnerTube API (무료, 1-2초)
- *   - NO_CAPTIONS(404) 반환 시: 자막 자체 없음 → SocialKit STT로 점프
- *   - FETCH_FAILED(502) 반환 시: CF 접근 실패 → SocialKit 시도
- * [2단계] SocialKit — CF 실패 시 폴백 + 자막 없는 영상 Whisper STT (유료)
- * [3단계] Gemini STT — 최후 수단 (고비용)
+ * [1단계] SocialKit — 자막 직접 추출 + 자막 없는 영상 Whisper STT (유료)
+ * [2단계] Supadata — SocialKit 실패 시 폴백 자막 추출 (유료)
+ * [3단계] Gemini STT — 자막 없는 영상 최후 수단 (고비용)
  * [4단계] youtube-transcript npm — 로컬 개발환경 전용 폴백
  */
 
@@ -181,7 +179,65 @@ async function getTranscriptViaSocialKit(videoId: string): Promise<string> {
 }
 
 // ─────────────────────────────────────────────
-// [2단계] 로컬 개발용 폴백 (youtube-transcript npm)
+// [2단계] Supadata API 폴백
+// - SocialKit 실패 시 자막 추출 재시도
+// ─────────────────────────────────────────────
+async function getTranscriptViaSupadata(videoId: string): Promise<string> {
+  const apiKey = process.env.SUPADATA_API_KEY
+  if (!apiKey) throw new Error('SUPADATA_NOT_CONFIGURED')
+
+  const startTime = Date.now()
+  const res = await fetch(
+    `https://api.supadata.ai/v1/youtube/transcript?videoId=${videoId}`,
+    {
+      headers: { 'x-api-key': apiKey },
+      signal: AbortSignal.timeout(25000),
+    }
+  )
+
+  const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    console.warn(`[Supadata] ❌ HTTP ${res.status} (${elapsed}s): ${errText.slice(0, 200)}`)
+    throw new Error(`SUPADATA_${res.status}: ${errText.slice(0, 100)}`)
+  }
+
+  const data = await res.json() as {
+    content?: Array<{ text: string; offset: number; duration: number; lang?: string }> | string
+    lang?: string
+    availableLangs?: string[]
+    error?: string
+  }
+
+  console.log(`[Supadata] 응답 (${elapsed}s):`, JSON.stringify({
+    lang: data.lang,
+    contentType: typeof data.content,
+    contentLen: Array.isArray(data.content) ? data.content.length : (data.content as string | undefined)?.length ?? 0,
+  }))
+
+  if (!data.content) throw new Error('SUPADATA_EMPTY_RESPONSE')
+
+  // Array of segments → 타임스탬프 포맷 (offset은 초 단위)
+  if (Array.isArray(data.content) && data.content.length > 0) {
+    console.log(`[Supadata] ✅ 세그먼트 ${data.content.length}개 (${elapsed}s)`)
+    return data.content
+      .map(s => `[${formatTimestamp(s.offset)}] ${s.text.replace(/\n/g, ' ').trim()}`)
+      .filter(line => line.length > 10)
+      .join('\n')
+  }
+
+  // plain string
+  if (typeof data.content === 'string' && data.content.trim().length > 50) {
+    console.log(`[Supadata] ✅ full transcript (${elapsed}s, ${data.content.length}자)`)
+    return data.content.trim()
+  }
+
+  throw new Error('SUPADATA_EMPTY_RESPONSE')
+}
+
+// ─────────────────────────────────────────────
+// [3단계] 로컬 개발용 폴백 (youtube-transcript npm)
 // Vercel/프로덕션에서는 IP 차단으로 실패 예상
 // ─────────────────────────────────────────────
 async function getTranscriptLocal(videoId: string): Promise<string> {
@@ -347,7 +403,43 @@ export async function getTranscript(videoId: string, options?: { durationSeconds
     }
   }
 
-  // ── 2단계: Gemini STT 폴백 — 자막 없는 영상 대상 ──
+  // ── 2단계: Supadata 폴백 ──
+  if (process.env.SUPADATA_API_KEY) {
+    try {
+      console.log(`[Transcript] Trying: Supadata for ${videoId}`)
+      const text = await getTranscriptViaSupadata(videoId)
+      const lang = detectTranscriptLang(text)
+
+      const durationMin = (options?.durationSeconds ?? 0) / 60
+      if (lang === 'en' && durationMin > 0) {
+        const wordCount = text.split(/\s+/).filter(Boolean).length
+        const wordsPerMin = wordCount / durationMin
+        if (wordsPerMin < 40) {
+          errors.push(`Supadata: LOW_QUALITY_EN_CAPTIONS`)
+          throw new Error('LOW_QUALITY_CAPTIONS')
+        }
+      }
+      if (durationMin >= 1) {
+        const cleanText = text.replace(/\[[^\]]*\]/g, ' ').trim()
+        const cleanWpm = cleanText.split(/\s+/).filter(Boolean).length / durationMin
+        if (cleanWpm < 15) {
+          errors.push(`Supadata: LOW_QUALITY_NOISE_CAPTIONS`)
+          throw new Error('LOW_QUALITY_CAPTIONS')
+        }
+      }
+
+      console.log('[Transcript] ✅ Supadata 성공')
+      return { text, source: 'Supadata', lang }
+    } catch (e) {
+      const msg = (e as Error).message
+      if (msg !== 'LOW_QUALITY_CAPTIONS') {
+        console.warn(`[Transcript] ❌ Supadata 실패: ${msg}`)
+        errors.push(`Supadata: ${msg}`)
+      }
+    }
+  }
+
+  // ── 3단계: Gemini STT 폴백 — 자막 없는 영상 대상 ──
   const durationSeconds = options?.durationSeconds ?? 0
   const isAdmin = options?.isAdmin ?? false
 
