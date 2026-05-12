@@ -193,7 +193,7 @@ async function getTranscriptViaSupadata(videoId: string): Promise<string> {
     console.log(`[Supadata] ✅ 세그먼트 ${data.content.length}개 (${elapsed}s)`)
     console.log(`[Supadata] 첫 세그먼트 raw:`, JSON.stringify(data.content[0]))
     return data.content
-      .map(s => `[${formatTimestamp(s.offset)}] ${s.text.replace(/\n/g, ' ').trim()}`)
+      .map(s => `[${formatTimestamp(s.offset / 1000)}] ${s.text.replace(/\n/g, ' ').trim()}`)
       .filter(line => line.length > 10)
       .join('\n')
   }
