@@ -411,7 +411,7 @@ export async function POST(req: NextRequest) {
     // 자막 + 댓글 병렬 실행
     const [transcriptResult, commentResult] = await Promise.all([
       cachedTranscript
-        ? Promise.resolve({ text: cachedTranscript as string, source: 'cached', lang: detectTranscriptLang(cachedTranscript as string) })
+        ? Promise.resolve({ text: cachedTranscript as string, source: 'cached', lang: detectTranscriptLang(cachedTranscript as string), pipelineLog: [] as string[] })
         : getTranscript(videoId, { durationSeconds, isAdmin }).catch((e: Error) => {
             if (e.message === 'LONG_VIDEO_NO_CAPTIONS') throw e
             if (e.message === 'STT_VIP_REQUIRED') throw e
