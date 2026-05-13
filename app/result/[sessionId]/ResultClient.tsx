@@ -1041,10 +1041,10 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
           const pdfSrc = (data as any).pdfUrl || `/api/pdf/${(data as any).sessionId || sessionId}`
           return (
             <div className="sticky top-[68px] md:top-[76px] z-40 bg-zinc-950 pb-2 shadow-[0_15px_20px_-10px_rgba(9,9,11,1)]">
-              <div className="rounded-xl overflow-hidden border border-[var(--border-default)] ring-1 ring-black/50 aspect-video">
+              <div className="rounded-xl overflow-hidden border border-[var(--border-default)] ring-1 ring-black/50 aspect-video relative">
                 <iframe
                   src={`${pdfSrc}#page=${pdfViewerPage}&pagemode=none&zoom=120`}
-                  className="w-full h-full"
+                  style={{ width: 'calc(100% + 220px)', marginLeft: '-220px', height: '100%' }}
                   title={data.title}
                 />
               </div>
