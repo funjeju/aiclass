@@ -112,6 +112,7 @@ export interface QuizQuestion {
   answer: string
   options?: string[]   // multiple_choice only
   hint?: string
+  timestamp?: string   // MM:SS — 해당 개념이 등장하는 영상 시점
 }
 
 export interface QuizData {

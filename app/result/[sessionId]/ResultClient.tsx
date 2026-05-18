@@ -402,6 +402,59 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
     }
   }, [user?.uid, sessionId, userProfile?.role])
 
+  // quiz_sets의 multiple_choice 문제(타임스탬프 있는 것)를 영상 팝업 퀴즈에 병합
+  useEffect(() => {
+    if (!sessionId || !data?.sessionId) return
+    const merge = async () => {
+      try {
+        const { db: fsDb } = await import('@/lib/firebase')
+        const { doc: fsDoc, getDoc: fsGetDoc, collection: fsCol, getDocs: fsGetDocs, query: fsQuery, where: fsWhere } = await import('firebase/firestore')
+        const cacheKey = data.videoId || String(sessionId)
+        let qsRaw: any = null
+        const snap = await fsGetDoc(fsDoc(fsDb, 'quiz_sets', cacheKey))
+        if (snap.exists()) qsRaw = snap.data()
+        else {
+          const q = await fsGetDocs(fsQuery(fsCol(fsDb, 'quiz_sets'), fsWhere('sessionId', '==', String(sessionId))))
+          if (!q.empty) qsRaw = q.docs[0].data()
+        }
+        if (!qsRaw?.questions?.length) return
+
+        const converted: VideoQuiz[] = (qsRaw.questions as any[])
+          .filter(q => q.type === 'multiple_choice' && q.timestamp && q.options?.length)
+          .map((q, i) => {
+            const parts = (q.timestamp as string).split(':').map(Number)
+            const tsSec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + (parts[1] ?? 0)
+            const correctIdx = Math.max(0, (q.options as string[]).indexOf(q.answer))
+            return {
+              id: `qs_${i}`,
+              userId: 'ai',
+              videoId: data.videoId || '',
+              sessionId: String(sessionId),
+              videoTitle: data.title || '',
+              thumbnail: data.thumbnail || '',
+              channel: data.channel || '',
+              timestampSec: tsSec,
+              timestampLabel: q.timestamp,
+              quizType: 'multiple_choice' as const,
+              question: q.question,
+              options: q.options,
+              correctOptionIndex: correctIdx,
+              createdAt: null,
+            } as VideoQuiz
+          })
+
+        if (!converted.length) return
+        setVideoQuizzes(prev => {
+          const existingTs = new Set(prev.map(q => q.timestampSec))
+          const added = converted.filter(q => !existingTs.has(q.timestampSec))
+          if (!added.length) return prev
+          return [...prev, ...added].sort((a, b) => a.timestampSec - b.timestampSec)
+        })
+      } catch {}
+    }
+    merge()
+  }, [sessionId, data?.sessionId, data?.videoId])
+
   // 저장 여부 확인
   useEffect(() => {
     if (!data) return

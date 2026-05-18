@@ -427,9 +427,10 @@ ${JSON.stringify(summaryData).slice(0, 3000)}
 
 총 8~12개 문제를 만드세요. flashcard와 multiple_choice를 섞어서.
 multiple_choice의 options는 정답 포함 4개 문자열 배열.
+timestamp: 요약 데이터에 해당 개념의 타임스탬프가 있으면 "MM:SS" 형식으로 포함. 없으면 생략.
 
 JSON 형식:
-{"category":"${category}","title":"퀴즈 제목","questions":[{"type":"flashcard","question":"앞면","answer":"뒷면","hint":"힌트(선택)"},{"type":"multiple_choice","question":"문제","answer":"정답 문자열","options":["보기1","보기2","보기3","보기4"]}]}`)
+{"category":"${category}","title":"퀴즈 제목","questions":[{"type":"flashcard","question":"앞면","answer":"뒷면","hint":"힌트(선택)","timestamp":"MM:SS(선택)"},{"type":"multiple_choice","question":"문제","answer":"정답 문자열","options":["보기1","보기2","보기3","보기4"],"timestamp":"MM:SS(선택)"}]}`)
 
   const text = result.response.text().trim()
   return extractJSON(text) as import('@/types/summary').QuizData

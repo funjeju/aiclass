@@ -1,14 +1,22 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import type { SummarizeResponse } from '@/types/summary'
+import { useState, useMemo, useEffect } from 'react'
+import type { SummarizeResponse, QuizData } from '@/types/summary'
 import type { LearningSummary, EnglishSummary, TipsSummary, SelfDevSummary, RecipeSummary, StorySummary } from '@/types/summary'
+import type { VideoQuiz } from '@/lib/videoQuiz'
+import { db } from '@/lib/firebase'
+import { collection, doc, getDocs, getDoc, query, where } from 'firebase/firestore'
 
 interface Flashcard {
   idx: number
   front: string
   back: string
   timestamp?: string
+}
+
+function tsLabelToSec(ts: string): number {
+  const parts = ts.split(':').map(Number)
+  return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + (parts[1] ?? 0)
 }
 
 function extractFlashcards(data: SummarizeResponse): Flashcard[] {
@@ -64,11 +72,93 @@ interface Props {
 }
 
 export default function FlashcardTab({ data, userId }: Props) {
-  const cards = useMemo(() => extractFlashcards(data), [data])
+  const [quizSetCards, setQuizSetCards]   = useState<Flashcard[]>([])
+  const [videoQuizCards, setVideoQuizCards] = useState<Flashcard[]>([])
+  const [externalLoaded, setExternalLoaded] = useState(false)
+
+  useEffect(() => {
+    if (!data.sessionId) { setExternalLoaded(true); return }
+    let cancelled = false
+    const load = async () => {
+      // 1. quiz_sets 로드
+      const qsCards: Flashcard[] = []
+      try {
+        const cacheKey = data.videoId || data.sessionId
+        let qsData: QuizData | null = null
+        if (cacheKey) {
+          const snap = await getDoc(doc(db, 'quiz_sets', cacheKey))
+          if (snap.exists()) qsData = snap.data() as QuizData
+        }
+        if (!qsData) {
+          const q = await getDocs(query(collection(db, 'quiz_sets'), where('sessionId', '==', data.sessionId)))
+          if (!q.empty) qsData = q.docs[0].data() as QuizData
+        }
+        qsData?.questions?.forEach((q, i) => {
+          qsCards.push({
+            idx: 1000 + i,
+            front: q.question,
+            back: q.type === 'multiple_choice' && q.options
+              ? `정답: ${q.answer}\n\n보기\n${q.options.map((o, j) => `${j + 1}. ${o}`).join('\n')}`
+              : q.answer,
+            timestamp: q.timestamp,
+          })
+        })
+      } catch {}
+
+      // 2. video_quizzes 로드
+      const vqCards: Flashcard[] = []
+      try {
+        const snap = await getDocs(query(collection(db, 'video_quizzes'), where('sessionId', '==', data.sessionId)))
+        snap.docs
+          .map(d => ({ id: d.id, ...d.data() }) as VideoQuiz)
+          .sort((a, b) => a.timestampSec - b.timestampSec)
+          .forEach((q, i) => {
+            let back = ''
+            if (q.quizType === 'ox') {
+              back = `정답: ${q.oxAnswer}${q.oxExplanation ? '\n\n' + q.oxExplanation : ''}`
+            } else if (q.quizType === 'multiple_choice') {
+              const correct = q.options?.[q.correctOptionIndex ?? 0] ?? ''
+              back = `정답: ${correct}${q.options ? '\n\n보기\n' + q.options.map((o, j) => `${j + 1}. ${o}`).join('\n') : ''}`
+            } else {
+              back = q.sampleAnswer ? `예시 답안:\n${q.sampleAnswer}` : ''
+            }
+            vqCards.push({ idx: 2000 + i, front: q.question, back, timestamp: q.timestampLabel })
+          })
+      } catch {}
+
+      if (!cancelled) {
+        setQuizSetCards(qsCards)
+        setVideoQuizCards(vqCards)
+        setExternalLoaded(true)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [data.sessionId, data.videoId])
+
+  const summaryCards = useMemo(() => extractFlashcards(data), [data])
+
+  // 병합: quiz_sets 우선 > 요약 파생 / video_quizzes 항상 추가 (중복 제외)
+  const cards = useMemo(() => {
+    if (!externalLoaded) return summaryCards
+    const primary = quizSetCards.length > 0 ? quizSetCards : summaryCards
+    const existingFronts = new Set(primary.map(c => c.front))
+    const extra = videoQuizCards.filter(c => !existingFronts.has(c.front))
+    return [...primary, ...extra]
+  }, [externalLoaded, quizSetCards, summaryCards, videoQuizCards])
+
   const [rated, setRated]           = useState<Record<number, MetaLevel>>({})
   const [activeIdx, setActiveIdx]   = useState<number | null>(null)  // null = grid view
   const [flipped, setFlipped]       = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
+  if (!externalLoaded) {
+    return (
+      <div className="flex items-center justify-center h-full py-16 text-zinc-600 text-sm animate-pulse">
+        퀴즈 불러오는 중...
+      </div>
+    )
+  }
 
   if (!cards.length) {
     return (
