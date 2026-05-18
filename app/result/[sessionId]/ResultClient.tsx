@@ -761,10 +761,27 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
     }
   }, [logStudentActivity, isReviewMode, reviewItemsForQuiz, user, userProfile, data])
 
-  // 퀴즈 메타인지 로그 (학습/영어 카테고리만)
+  // 퀴즈 메타인지 로그 (학습/영어 카테고리만) + 망각곡선 연동
   const handleQuizMeta = useCallback((log: { questionIdx: number; question: string; metaLevel: string }) => {
     logStudentActivity('meta', log)
-  }, [logStudentActivity])
+    if (user && data) {
+      fetch('/api/review-schedule', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: user.uid,
+          classCode: userProfile?.classCode || '',
+          sessionId: data.sessionId,
+          videoId: data.videoId || '',
+          videoTitle: data.title || '',
+          questionIdx: log.questionIdx,
+          question: log.question,
+          metaLevel: log.metaLevel,
+          cardType: 'quiz',
+        }),
+      }).catch(() => {})
+    }
+  }, [logStudentActivity, user, userProfile, data])
 
   // 댓글 작성 로그
   const handleCommentPosted = useCallback((text: string, segmentId: string | null) => {

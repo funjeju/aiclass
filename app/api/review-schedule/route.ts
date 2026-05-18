@@ -14,6 +14,18 @@ const BASE       = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/d
 // SM-2 복습 간격 (일 단위): 틀릴수록 리셋
 const INTERVALS = [1, 3, 7, 14, 30, 60]
 
+// 메타인지 3단계 → 직접 복습 간격 매핑
+const META_INTERVALS: Record<string, number> = {
+  complete: 7,  // 완전이해 → 7일 후
+  confused: 2,  // 알쏭달쏭 → 2일 후
+  unknown:  1,  // 전혀모름 → 다음 날
+}
+const META_REPETITION: Record<string, number> = {
+  complete: 2,  // INTERVALS[2] = 7
+  confused: 0,
+  unknown:  0,
+}
+
 function addDays(date: Date, days: number): string {
   const d = new Date(date)
   d.setDate(d.getDate() + days)
@@ -178,48 +190,94 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// ── PATCH: 복습 완료 처리 ───────────────────────────────────────────────────────
+// ── PATCH: 복습 완료 처리 (upsert — 없으면 생성) ───────────────────────────────
 export async function PATCH(req: NextRequest) {
   try {
-    const { docId, correct, studentId, sessionId, questionIdx } = await req.json()
+    const body = await req.json()
+    const { docId, correct, metaLevel, studentId, classCode, sessionId, videoId, videoTitle, questionIdx, question, cardType } = body
 
-    // docId가 없으면 studentId+sessionId+questionIdx로 구성
-    const id = docId || `${studentId}_${sessionId}_${questionIdx}`
+    const id = docId || `${studentId}_${sessionId}_${questionIdx}${cardType ? `_${cardType}` : ''}`
 
-    // 현재 항목 조회
     const getRes  = await fetch(`${BASE}/review_schedule/${id}?key=${API_KEY}`)
     const getData = await getRes.json()
-    if (!getData.fields) return NextResponse.json({ error: '항목 없음' }, { status: 404 })
-
-    const cur = docToObj(getData)
-    const today = new Date()
+    const today   = new Date()
 
     let nextRepetition: number
     let nextInterval: number
     let status: string
 
-    if (correct) {
-      nextRepetition = Math.min((cur.repetition ?? 0) + 1, INTERVALS.length - 1)
-      nextInterval   = INTERVALS[nextRepetition]
-      status = nextRepetition >= INTERVALS.length - 1 ? 'mastered' : 'pending'
-    } else {
-      nextRepetition = Math.max(0, (cur.repetition ?? 0) - 1)
-      nextInterval   = INTERVALS[nextRepetition]
+    if (!getData.fields) {
+      // 문서 없음 → metaLevel 있으면 upsert 생성
+      if (!metaLevel) return NextResponse.json({ error: '항목 없음' }, { status: 404 })
+
+      nextInterval   = META_INTERVALS[metaLevel] ?? 1
+      nextRepetition = META_REPETITION[metaLevel] ?? 0
       status = 'pending'
+
+      const newDoc = {
+        studentId: studentId || id.split('_')[0],
+        classCode: classCode || '',
+        sessionId: sessionId || '',
+        videoId: videoId || '',
+        videoTitle: videoTitle || '',
+        questionIdx: questionIdx ?? 0,
+        question: question || '',
+        cardType: cardType || 'quiz',
+        repetition: nextRepetition,
+        nextReviewDate: addDays(today, nextInterval),
+        lastAttemptedAt: today.toISOString(),
+        status,
+        metaLevel,
+      }
+      await fetch(`${BASE}/review_schedule/${id}?key=${API_KEY}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: Object.fromEntries(Object.entries(newDoc).map(([k, v]) => [k, toFV(v)])) }),
+      })
+      return NextResponse.json({ success: true, created: true, nextReviewDate: newDoc.nextReviewDate })
+    }
+
+    const cur = docToObj(getData)
+
+    if (metaLevel && META_INTERVALS[metaLevel] !== undefined) {
+      // 메타인지 3단계로 간격 직접 결정
+      nextInterval   = META_INTERVALS[metaLevel]
+      nextRepetition = metaLevel === 'complete'
+        ? Math.min((cur.repetition ?? 0) + 1, INTERVALS.length - 1)
+        : META_REPETITION[metaLevel] ?? 0
+      status = nextRepetition >= INTERVALS.length - 1 ? 'mastered' : 'pending'
+    } else if (correct !== undefined) {
+      // 기존 정답/오답 분기 (SM-2)
+      if (correct) {
+        nextRepetition = Math.min((cur.repetition ?? 0) + 1, INTERVALS.length - 1)
+        nextInterval   = INTERVALS[nextRepetition]
+        status = nextRepetition >= INTERVALS.length - 1 ? 'mastered' : 'pending'
+      } else {
+        nextRepetition = Math.max(0, (cur.repetition ?? 0) - 1)
+        nextInterval   = INTERVALS[nextRepetition]
+        status = 'pending'
+      }
+    } else {
+      return NextResponse.json({ error: 'correct 또는 metaLevel 필요' }, { status: 400 })
     }
 
     const update = {
-      repetition:     nextRepetition,
-      nextReviewDate: addDays(today, nextInterval),
+      repetition:      nextRepetition,
+      nextReviewDate:  addDays(today, nextInterval),
       lastAttemptedAt: today.toISOString(),
       status,
+      ...(metaLevel ? { metaLevel } : {}),
     }
 
-    await fetch(`${BASE}/review_schedule/${id}?key=${API_KEY}&updateMask.fieldPaths=repetition&updateMask.fieldPaths=nextReviewDate&updateMask.fieldPaths=lastAttemptedAt&updateMask.fieldPaths=status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: Object.fromEntries(Object.entries(update).map(([k, v]) => [k, toFV(v)])) }),
-    })
+    await fetch(
+      `${BASE}/review_schedule/${id}?key=${API_KEY}` +
+      Object.keys(update).map(k => `&updateMask.fieldPaths=${k}`).join(''),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: Object.fromEntries(Object.entries(update).map(([k, v]) => [k, toFV(v)])) }),
+      }
+    )
 
     return NextResponse.json({ success: true, status, nextReviewDate: update.nextReviewDate })
   } catch (e) {

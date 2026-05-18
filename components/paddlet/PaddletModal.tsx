@@ -7,6 +7,8 @@ import { collection, query, where, onSnapshot, addDoc, serverTimestamp } from 'f
 import type { Comment } from '@/lib/comments'
 import PaddletCard from './PaddletCard'
 import type { SummarizeResponse } from '@/types/summary'
+import SummaryShell from '@/components/summary/SummaryShell'
+import FlashcardTab from '@/components/pinboard/FlashcardTab'
 
 const CARD_COLORS = [
   { id: 'orange', dot: 'bg-orange-400' },
@@ -18,130 +20,6 @@ const CARD_COLORS = [
 ]
 
 const CARD_ICONS = ['✨', '🎯', '💡', '🔥', '💬', '🌟', '👍', '📌']
-
-function summaryToText(summary: unknown): string {
-  if (!summary) return ''
-  if (typeof summary === 'string') return summary
-  const s = summary as Record<string, any>
-  const parts: string[] = []
-
-  // learning: subject + concepts + key_points
-  if (s.subject) {
-    parts.push(`📌 ${s.subject}`)
-    if (Array.isArray(s.concepts) && s.concepts.length) {
-      parts.push('─ 핵심 개념')
-      s.concepts.forEach((c: any) => parts.push(`• ${c.name}: ${c.desc}`))
-    }
-    if (Array.isArray(s.key_points) && s.key_points.length) {
-      parts.push('─ 주요 포인트')
-      s.key_points.forEach((k: any) => parts.push(`• ${k.point || k}`))
-    }
-    if (Array.isArray(s.examples) && s.examples.length) {
-      parts.push('─ 예시')
-      s.examples.forEach((e: any) => parts.push(`• ${e.desc || e}`))
-    }
-  }
-  // news: headline + three_line_summary + key_moments
-  else if (s.headline) {
-    parts.push(`📰 ${s.headline}`)
-    if (s.three_line_summary) parts.push(s.three_line_summary)
-    if (Array.isArray(s.key_moments) && s.key_moments.length) {
-      parts.push('─ 주요 내용')
-      s.key_moments.forEach((k: any) => parts.push(`• ${k.point || k}`))
-    }
-  }
-  // selfdev: core_message + insights + quotes
-  else if (s.core_message) {
-    parts.push(`💡 ${s.core_message.text || s.core_message}`)
-    if (Array.isArray(s.insights) && s.insights.length) {
-      parts.push('─ 인사이트')
-      s.insights.forEach((i: any) => parts.push(`• ${i.point || i}`))
-    }
-    if (Array.isArray(s.quotes) && s.quotes.length) {
-      parts.push('─ 명언')
-      s.quotes.forEach((q: any) => parts.push(`"${q.text || q}"`))
-    }
-  }
-  // recipe: dish_name + steps + key_tips
-  else if (s.dish_name) {
-    parts.push(`🍳 ${s.dish_name}`)
-    if (Array.isArray(s.steps) && s.steps.length) {
-      parts.push('─ 조리 순서')
-      s.steps.forEach((st: any, i: number) => parts.push(`${i + 1}. ${st.desc || st.title || st}`))
-    }
-    if (Array.isArray(s.key_tips) && s.key_tips.length) {
-      parts.push('─ 핵심 팁')
-      s.key_tips.forEach((t: any) => parts.push(`• ${t}`))
-    }
-  }
-  // travel: destination + places
-  else if (s.destination) {
-    parts.push(`✈️ ${s.destination}`)
-    if (Array.isArray(s.places) && s.places.length) {
-      s.places.forEach((p: any) => parts.push(`📍 ${p.name}: ${p.desc}`))
-    }
-    if (Array.isArray(s.practical_info) && s.practical_info.length) {
-      parts.push('─ 실용 정보')
-      s.practical_info.forEach((t: any) => parts.push(`• ${t}`))
-    }
-  }
-  // tips: topic + tips
-  else if (s.topic && Array.isArray(s.tips)) {
-    parts.push(`🎯 ${s.topic}`)
-    s.tips.forEach((t: any) => parts.push(`${t.number || '•'}. ${t.title}: ${t.desc}`))
-    if (Array.isArray(s.top3) && s.top3.length) {
-      parts.push('─ TOP 3')
-      s.top3.forEach((t: any) => parts.push(`★ ${t}`))
-    }
-  }
-  // story: title + characters + timeline
-  else if (s.genre) {
-    parts.push(`📖 ${s.title || ''} (${s.genre})`)
-    if (Array.isArray(s.characters) && s.characters.length) {
-      parts.push('─ 등장인물')
-      s.characters.forEach((c: any) => parts.push(`• ${c.name}: ${c.desc}`))
-    }
-    if (Array.isArray(s.timeline) && s.timeline.length) {
-      parts.push('─ 줄거리')
-      s.timeline.forEach((t: any) => parts.push(`• ${t.event || t}`))
-    }
-    if (s.conclusion) parts.push(`결말: ${s.conclusion}`)
-  }
-  // report: context_summary + sections
-  else if (s.context_summary) {
-    parts.push(s.context_summary)
-    if (Array.isArray(s.sections) && s.sections.length) {
-      s.sections.forEach((sec: any) => {
-        if (sec.heading) parts.push(`▸ ${sec.heading}`)
-        if (sec.body) parts.push(sec.body)
-      })
-    }
-    if (s.conclusion) parts.push(`결론: ${s.conclusion}`)
-  }
-  // english: key_message + expressions
-  else if (Array.isArray(s.expressions)) {
-    if (s.key_message) parts.push(`📌 ${s.key_message}`)
-    parts.push('─ 핵심 표현')
-    s.expressions.forEach((e: any) => parts.push(`• "${e.text}" → ${e.meaning}`))
-    if (Array.isArray(s.vocabulary) && s.vocabulary.length) {
-      parts.push('─ 주요 단어')
-      s.vocabulary.forEach((v: any) => parts.push(`• ${v.word}: ${v.meaning}`))
-    }
-  }
-  // voice: main_topic + key_points
-  else if (s.main_topic) {
-    parts.push(`🎙️ ${s.main_topic}`)
-    if (Array.isArray(s.key_points) && s.key_points.length) {
-      s.key_points.forEach((k: any) => parts.push(`• ${k.point || k}`))
-    }
-    if (Array.isArray(s.action_items) && s.action_items.length) {
-      parts.push('─ 액션 아이템')
-      s.action_items.forEach((a: any) => parts.push(`☑ ${a}`))
-    }
-  }
-
-  return parts.join('\n\n') || (s.title ? s.title : '')
-}
 
 function randomColor() {
   return CARD_COLORS[Math.floor(Math.random() * CARD_COLORS.length)].id
@@ -165,6 +43,7 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
   const [isPinned, setIsPinned]         = useState(false)
   const [submitting, setSubmitting]     = useState(false)
   const [activeTab, setActiveTab]       = useState<'summary' | 'transcript'>('summary')
+  const [cardMode, setCardMode]         = useState<'memo' | 'quiz'>('memo')
   const cardsEndRef = useRef<HTMLDivElement>(null)
 
   // Real-time subscription
@@ -237,7 +116,6 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
     }
   }
 
-  const summaryText = summaryToText(data.summary)
   const pinnedComments  = comments.filter(c => c.pinned)
   const regularComments = comments.filter(c => !c.pinned)
 
@@ -294,23 +172,28 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
           </div>
 
           {/* Tab content */}
-          <div className="flex-1 overflow-y-auto p-4 text-sm text-zinc-300 leading-relaxed">
+          <div className="flex-1 overflow-y-auto p-3">
             {activeTab === 'summary' ? (
-              <div className="whitespace-pre-wrap">{summaryText}</div>
+              <SummaryShell
+                category={data.category}
+                summary={data.summary}
+                onSeek={() => {}}
+                transcriptSource={data.transcriptSource}
+              />
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2 text-sm">
                 {data.transcript
                   ? data.transcript.split('\n').map((line, i) => {
                       const m = line.match(/^\[([\d:]+)\]\s(.*)/)
                       if (m) {
                         return (
                           <div key={i} className="flex gap-2">
-                            <span className="text-orange-400 font-mono text-xs shrink-0 mt-0.5">{m[1]}</span>
-                            <span className="text-zinc-300">{m[2]}</span>
+                            <span className="text-orange-400 font-mono text-xs shrink-0 mt-0.5 w-10 text-right">{m[1]}</span>
+                            <span className="text-zinc-300 leading-relaxed">{m[2]}</span>
                           </div>
                         )
                       }
-                      return line.trim() ? <p key={i} className="text-zinc-400">{line}</p> : null
+                      return line.trim() ? <p key={i} className="text-zinc-400 ml-12">{line}</p> : null
                     })
                   : <p className="text-zinc-600 text-center py-10">자막 없음</p>
                 }
@@ -321,6 +204,35 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
 
         {/* RIGHT — 60% */}
         <div className="flex-1 flex flex-col min-h-0 bg-zinc-950">
+          {/* 카드 모드 탭 */}
+          <div className="flex border-b border-zinc-800 shrink-0">
+            {([
+              { id: 'memo', label: '📝 메모잇' },
+              { id: 'quiz', label: '🃏 퀴즈카드' },
+            ] as const).map(t => (
+              <button
+                key={t.id}
+                onClick={() => setCardMode(t.id)}
+                className={`px-5 py-2.5 text-xs font-semibold transition-colors ${
+                  cardMode === t.id
+                    ? 'text-white border-b-2 border-orange-500'
+                    : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 퀴즈카드 탭 */}
+          {cardMode === 'quiz' && (
+            <div className="flex-1 overflow-y-auto p-4">
+              <FlashcardTab data={data} userId={user?.uid} />
+            </div>
+          )}
+
+          {/* 메모잇 카드 영역 */}
+          {cardMode === 'memo' && (<>
           {/* Cards area */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {/* 📢 공지 섹션 */}
@@ -374,8 +286,8 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
             ) : null}
           </div>
 
-          {/* Input area */}
-          <div className="shrink-0 border-t border-zinc-800 p-4 flex flex-col gap-3 bg-zinc-900/50">
+          {/* Input area — 메모잇 전용 */}
+          {cardMode === 'memo' && <div className="shrink-0 border-t border-zinc-800 p-4 flex flex-col gap-3 bg-zinc-900/50">
             {/* Pickers row */}
             <div className="flex items-center gap-4">
               {/* Color swatches */}
@@ -446,7 +358,8 @@ export default function PaddletModal({ sessionId, data, onClose }: Props) {
                 {submitting ? '...' : '올리기'}
               </button>
             </div>
-          </div>
+          </div>}
+          </>)}
         </div>
       </div>
     </div>
