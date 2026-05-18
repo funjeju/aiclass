@@ -979,6 +979,18 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
                   )}
                 </button>
               )}
+              {/* 패들렛 버튼 */}
+              <button
+                onClick={() => user ? setShowPaddletModal(true) : openAuthModal('login')}
+                className={`flex items-center gap-1 px-3 h-7 rounded-lg text-xs transition-colors border ${
+                  showPaddletModal
+                    ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400'
+                    : 'bg-[var(--overlay-subtle)] hover:bg-indigo-500/15 border-[var(--border-subtle)] hover:border-indigo-500/30 text-zinc-400 hover:text-indigo-400'
+                }`}
+                title="패들렛 토론 보드"
+              >
+                📋 <span>패들렛</span>
+              </button>
               {/* 현재 시점 북마크 */}
               <div className="relative">
                 <button
@@ -1676,19 +1688,6 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
             </div>
           )}
 
-          {/* 패들렛 버튼 */}
-          <button
-            onClick={() => user ? setShowPaddletModal(true) : openAuthModal('login')}
-            className={`h-12 w-12 border transition-all rounded-xl flex items-center justify-center ${
-              showPaddletModal
-                ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400'
-                : 'border-[var(--border-default)] bg-[var(--bg-elevated)] text-white hover:bg-indigo-500/15 hover:border-indigo-500/30 hover:text-indigo-400'
-            }`}
-            title="패들렛 (토론 보드)"
-          >
-            <span className="text-lg leading-none">📋</span>
-          </button>
-
           {/* PDF 다운로드 버튼 */}
           <button
             onClick={handleDownloadPdf}
@@ -1850,6 +1849,7 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
         summaryData={data.summary}
         playerRef={playerRef}
         transcript={data.transcript || ''}
+        sessionId={sessionId}
       />
 
       {showRoomModal && data.videoId && (

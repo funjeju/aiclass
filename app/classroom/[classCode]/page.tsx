@@ -13,6 +13,7 @@ import {
 } from '@/lib/classroom'
 import { getUserFolders, getSavedSummariesByFolder } from '@/lib/db'
 import { getBookmarks, VideoBookmark } from '@/lib/videoBookmark'
+import DocentLogPanel from '@/components/classroom/DocentLogPanel'
 import { setDoc, doc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { downloadPdf } from '@/lib/downloadPdf'
@@ -128,7 +129,7 @@ export default function ClassDashboard() {
   const [classroom, setClassroom] = useState<ClassRoom | null>(null)
   const [students, setStudents] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'students' | 'folders' | 'heatmap' | 'setup'>('students')
+  const [activeTab, setActiveTab] = useState<'students' | 'folders' | 'heatmap' | 'docent' | 'setup'>('students')
   const [folders, setFolders] = useState<any[]>([])
   const [selectedStudent, setSelectedStudent] = useState<StudentRow | null>(null)
   const [studentLogs, setStudentLogs] = useState<ActivityLog[]>([])
@@ -578,7 +579,7 @@ export default function ClassDashboard() {
 
         {/* 탭 */}
         <div className="flex flex-wrap gap-2 mb-6">
-          {(['students', 'folders', 'heatmap', 'setup'] as const).map(tab => (
+          {(['students', 'folders', 'heatmap', 'docent', 'setup'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -587,6 +588,7 @@ export default function ClassDashboard() {
               {tab === 'students' ? '👥 학생 현황'
                 : tab === 'folders' ? '📁 수업자료 관리'
                 : tab === 'heatmap' ? '🔥 퀴즈 히트맵'
+                : tab === 'docent'  ? '🎓 도슨트 질문'
                 : '⚙️ 클래스 설정'}
             </button>
           ))}
@@ -830,6 +832,17 @@ export default function ClassDashboard() {
                 ])
               )}
             />
+          </div>
+        )}
+
+        {/* 도슨트 질문 탭 */}
+        {activeTab === 'docent' && (
+          <div className="bg-[var(--bg-surface)] rounded-[28px] border border-[var(--border-default)] p-6">
+            <div className="mb-5">
+              <h2 className="text-base font-bold text-white mb-1">🎓 도슨트 질문 분석</h2>
+              <p className="text-xs text-gray-500">학생들이 AI 도슨트에게 질문한 내용을 타임스탬프 기준으로 집계합니다. 막힌 지점을 파악해 수업 설계에 활용하세요.</p>
+            </div>
+            <DocentLogPanel classCode={classCode} />
           </div>
         )}
 
