@@ -50,11 +50,13 @@ function extractFlashcards(data: SummarizeResponse): Flashcard[] {
   }
 }
 
-const META_BUTTONS = [
-  { level: 'complete' as const, emoji: '✅', label: '완전이해', hint: '7일 후 복습', active: 'bg-emerald-500/20 border-emerald-500 text-emerald-300', idle: 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10' },
-  { level: 'confused'  as const, emoji: '🤔', label: '알쏭달쏭', hint: '2일 후 복습', active: 'bg-yellow-500/20 border-yellow-500 text-yellow-300',   idle: 'border-yellow-500/30 text-yellow-400 hover:bg-yellow-500/10' },
-  { level: 'unknown'   as const, emoji: '❓', label: '전혀모름',  hint: '내일 복습',  active: 'bg-red-500/20 border-red-500 text-red-300',             idle: 'border-red-500/30 text-red-400 hover:bg-red-500/10' },
-]
+const META_CONFIG = {
+  complete: { emoji: '✅', label: '완전이해', hint: '7일 후 복습', cardBg: 'bg-emerald-500/15', cardBorder: 'border-emerald-500/40', badgeBg: 'bg-emerald-500/20 text-emerald-300', btn: 'border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/15' },
+  confused:  { emoji: '🤔', label: '알쏭달쏭',  hint: '2일 후 복습', cardBg: 'bg-yellow-500/15',  cardBorder: 'border-yellow-500/40',  badgeBg: 'bg-yellow-500/20 text-yellow-300',  btn: 'border-yellow-500/50 text-yellow-400 hover:bg-yellow-500/15' },
+  unknown:   { emoji: '❓', label: '전혀모름',   hint: '내일 복습',   cardBg: 'bg-red-500/15',     cardBorder: 'border-red-500/40',     badgeBg: 'bg-red-500/20 text-red-300',       btn: 'border-red-500/50 text-red-400 hover:bg-red-500/15' },
+} as const
+
+type MetaLevel = keyof typeof META_CONFIG
 
 interface Props {
   data: SummarizeResponse
@@ -63,9 +65,9 @@ interface Props {
 
 export default function FlashcardTab({ data, userId }: Props) {
   const cards = useMemo(() => extractFlashcards(data), [data])
-  const [idx, setIdx]           = useState(0)
-  const [flipped, setFlipped]   = useState(false)
-  const [rated, setRated]       = useState<Record<number, string>>({})
+  const [rated, setRated]           = useState<Record<number, MetaLevel>>({})
+  const [activeIdx, setActiveIdx]   = useState<number | null>(null)  // null = grid view
+  const [flipped, setFlipped]       = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   if (!cards.length) {
@@ -77,12 +79,23 @@ export default function FlashcardTab({ data, userId }: Props) {
     )
   }
 
-  const card = cards[idx]
   const total = cards.length
-  const myRating = rated[card.idx]
+  const ratedCount = Object.keys(rated).length
+  const done = ratedCount === total
 
-  const handleMeta = async (level: 'complete' | 'confused' | 'unknown') => {
-    if (!userId || submitting) return
+  const openCard = (idx: number) => {
+    setActiveIdx(idx)
+    setFlipped(false)
+  }
+
+  const closeCard = () => {
+    setActiveIdx(null)
+    setFlipped(false)
+  }
+
+  const handleMeta = async (level: MetaLevel) => {
+    if (!userId || submitting || activeIdx === null) return
+    const card = cards[activeIdx]
     setSubmitting(true)
     try {
       await fetch('/api/review-schedule', {
@@ -100,121 +113,186 @@ export default function FlashcardTab({ data, userId }: Props) {
         }),
       })
       setRated(prev => ({ ...prev, [card.idx]: level }))
+
+      // 다음 미완료 카드로 자동 이동 (없으면 그리드로)
+      setTimeout(() => {
+        const nextIdx = cards.findIndex((c, i) => i > activeIdx && !rated[c.idx] && c.idx !== card.idx)
+        if (nextIdx !== -1) {
+          setActiveIdx(nextIdx)
+          setFlipped(false)
+        } else {
+          closeCard()
+        }
+      }, 400)
     } catch { /* fire-and-forget */ }
     finally { setSubmitting(false) }
-
-    // 마지막 카드가 아니면 다음으로
-    if (idx + 1 < total) {
-      setTimeout(() => { setIdx(i => i + 1); setFlipped(false) }, 500)
-    }
   }
 
-  const done = Object.keys(rated).length === total
+  const activeCard = activeIdx !== null ? cards[activeIdx] : null
 
   return (
-    <div className="flex flex-col h-full gap-4">
+    <div className="flex flex-col h-full gap-3">
       {/* 진행 표시 */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <div className="flex-1 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
           <div
             className="h-full bg-orange-500 transition-all duration-300 rounded-full"
-            style={{ width: `${(Object.keys(rated).length / total) * 100}%` }}
+            style={{ width: `${(ratedCount / total) * 100}%` }}
           />
         </div>
-        <span className="text-[10px] text-zinc-500 shrink-0">{Object.keys(rated).length}/{total}</span>
+        <span className="text-[10px] text-zinc-500 shrink-0">{ratedCount}/{total}</span>
       </div>
 
-      {done ? (
+      {done && !activeCard ? (
+        /* 완료 화면 */
         <div className="flex flex-col items-center justify-center flex-1 gap-4 text-center">
           <span className="text-5xl">🎉</span>
           <p className="text-white font-bold">모든 카드 완료!</p>
           <p className="text-zinc-500 text-xs">망각곡선에 따라 복습 일정이 잡혔어요.</p>
-          <div className="flex flex-wrap gap-2 justify-center mt-2">
-            {META_BUTTONS.map(btn => (
-              <div key={btn.level} className="flex items-center gap-1.5 text-xs">
-                <span>{btn.emoji}</span>
-                <span className="text-zinc-400">{Object.values(rated).filter(r => r === btn.level).length}개</span>
-                <span className="text-zinc-600">({btn.hint})</span>
+          <div className="flex flex-wrap gap-3 justify-center mt-1">
+            {(Object.entries(META_CONFIG) as [MetaLevel, typeof META_CONFIG[MetaLevel]][]).map(([level, cfg]) => (
+              <div key={level} className="flex items-center gap-1.5 text-xs">
+                <span>{cfg.emoji}</span>
+                <span className="text-zinc-400">{Object.values(rated).filter(r => r === level).length}개</span>
+                <span className="text-zinc-600">({cfg.hint})</span>
               </div>
             ))}
           </div>
           <button
-            onClick={() => { setIdx(0); setFlipped(false); setRated({}) }}
+            onClick={() => { setRated({}); setActiveIdx(null); setFlipped(false) }}
             className="mt-2 px-4 py-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white text-xs border border-zinc-700 transition-colors"
           >
             다시 풀기
           </button>
         </div>
-      ) : (
-        <>
-          {/* 카드 탐색 */}
-          <div className="flex items-center gap-2">
-            <button onClick={() => { setIdx(i => Math.max(0, i - 1)); setFlipped(false) }} disabled={idx === 0} className="text-zinc-600 hover:text-zinc-300 disabled:opacity-20 text-sm">◀</button>
-            <span className="flex-1 text-center text-[10px] text-zinc-600">{idx + 1} / {total}</span>
-            <button onClick={() => { setIdx(i => Math.min(total - 1, i + 1)); setFlipped(false) }} disabled={idx === total - 1} className="text-zinc-600 hover:text-zinc-300 disabled:opacity-20 text-sm">▶</button>
+      ) : activeCard ? (
+        /* 전체화면 카드 뷰 */
+        <div className="flex flex-col flex-1 gap-3 min-h-0">
+          {/* 상단 바 */}
+          <div className="flex items-center justify-between shrink-0">
+            <button
+              onClick={closeCard}
+              className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
+            >
+              ← 목록으로
+            </button>
+            <span className="text-[10px] text-zinc-600">{activeIdx! + 1} / {total}</span>
+            <div className="flex gap-1">
+              <button
+                onClick={() => activeIdx! > 0 && openCard(activeIdx! - 1)}
+                disabled={activeIdx === 0}
+                className="text-xs text-zinc-600 hover:text-zinc-300 disabled:opacity-20 px-1"
+              >◀</button>
+              <button
+                onClick={() => activeIdx! < total - 1 && openCard(activeIdx! + 1)}
+                disabled={activeIdx === total - 1}
+                className="text-xs text-zinc-600 hover:text-zinc-300 disabled:opacity-20 px-1"
+              >▶</button>
+            </div>
           </div>
 
           {/* 플립 카드 */}
           <div
             onClick={() => !flipped && setFlipped(true)}
-            className={`flex-1 min-h-[180px] rounded-2xl border flex flex-col items-center justify-center p-5 transition-all duration-200 cursor-pointer text-center relative ${
-              myRating
-                ? 'border-zinc-700 opacity-70'
+            className={`flex-1 min-h-[200px] rounded-2xl border flex flex-col items-center justify-center p-6 transition-all duration-200 cursor-pointer text-center relative ${
+              rated[activeCard.idx]
+                ? `${META_CONFIG[rated[activeCard.idx]].cardBg} ${META_CONFIG[rated[activeCard.idx]].cardBorder} opacity-80`
                 : flipped
                 ? 'bg-orange-500/10 border-orange-500/40'
                 : 'bg-zinc-800 border-zinc-700 hover:border-orange-500/30'
             }`}
           >
-            {myRating && (
-              <span className="absolute top-3 right-3 text-lg">
-                {META_BUTTONS.find(b => b.level === myRating)?.emoji}
+            {rated[activeCard.idx] && (
+              <span className="absolute top-3 right-3 text-xl">
+                {META_CONFIG[rated[activeCard.idx]].emoji}
               </span>
             )}
             {!flipped ? (
               <>
-                <p className="text-[10px] text-zinc-500 mb-3 uppercase tracking-wider">탭하면 뒤집기</p>
-                <p className="text-white text-lg font-bold leading-relaxed">{card.front}</p>
-                {card.timestamp && <p className="text-orange-400/60 font-mono text-xs mt-2">{card.timestamp}</p>}
+                <p className="text-[10px] text-zinc-500 mb-4 uppercase tracking-wider">탭하면 뒤집기</p>
+                <p className="text-white text-xl font-bold leading-relaxed">{activeCard.front}</p>
+                {activeCard.timestamp && <p className="text-orange-400/60 font-mono text-xs mt-3">{activeCard.timestamp}</p>}
               </>
             ) : (
               <>
-                <p className="text-[10px] text-zinc-500 mb-3 uppercase tracking-wider">뒷면</p>
-                <p className="text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap">{card.back}</p>
+                <p className="text-[10px] text-zinc-500 mb-4 uppercase tracking-wider">뒷면</p>
+                <p className="text-zinc-200 text-base leading-relaxed whitespace-pre-wrap">{activeCard.back}</p>
               </>
             )}
           </div>
 
           {/* 3단계 평가 */}
-          {flipped && !myRating && (
-            <div className="space-y-1.5">
+          {flipped && !rated[activeCard.idx] && (
+            <div className="space-y-2 shrink-0">
               <p className="text-center text-[10px] text-zinc-500">이 카드를 얼마나 이해했나요?</p>
               <div className="flex gap-2">
-                {META_BUTTONS.map(btn => (
+                {(Object.entries(META_CONFIG) as [MetaLevel, typeof META_CONFIG[MetaLevel]][]).map(([level, cfg]) => (
                   <button
-                    key={btn.level}
-                    onClick={() => handleMeta(btn.level)}
+                    key={level}
+                    onClick={() => handleMeta(level)}
                     disabled={submitting}
-                    className={`flex-1 py-2.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-50 ${btn.idle}`}
+                    className={`flex-1 py-2.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-50 ${cfg.btn}`}
                   >
-                    <span className="block text-lg mb-0.5">{btn.emoji}</span>
-                    <span className="block">{btn.label}</span>
-                    <span className="block text-[9px] opacity-60 mt-0.5">{btn.hint}</span>
+                    <span className="block text-lg mb-0.5">{cfg.emoji}</span>
+                    <span className="block">{cfg.label}</span>
+                    <span className="block text-[9px] opacity-60 mt-0.5">{cfg.hint}</span>
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          {flipped && myRating && (
-            <p className="text-center text-xs text-zinc-500">
-              {META_BUTTONS.find(b => b.level === myRating)?.emoji} {META_BUTTONS.find(b => b.level === myRating)?.hint}에 다시 출제돼요
+          {flipped && rated[activeCard.idx] && (
+            <p className="text-center text-xs text-zinc-500 shrink-0">
+              {META_CONFIG[rated[activeCard.idx]].emoji} {META_CONFIG[rated[activeCard.idx]].hint}에 다시 출제돼요
             </p>
           )}
 
           {!flipped && (
-            <p className="text-center text-[10px] text-zinc-600">카드를 탭해서 답 확인 후 평가하세요</p>
+            <p className="text-center text-[10px] text-zinc-600 shrink-0">카드를 탭해서 답 확인 후 평가하세요</p>
           )}
-        </>
+        </div>
+      ) : (
+        /* 그리드 뷰 */
+        <div className="flex-1 overflow-y-auto">
+          <div className="grid grid-cols-2 gap-2 auto-rows-min">
+            {cards.map((card, i) => {
+              const rating = rated[card.idx]
+              const cfg = rating ? META_CONFIG[rating] : null
+              return (
+                <button
+                  key={card.idx}
+                  onClick={() => openCard(i)}
+                  className={`rounded-xl border p-3 text-left flex flex-col gap-1.5 transition-all hover:scale-[1.02] active:scale-[0.98] relative ${
+                    cfg
+                      ? `${cfg.cardBg} ${cfg.cardBorder}`
+                      : 'bg-zinc-800 border-zinc-700 hover:border-zinc-500'
+                  }`}
+                >
+                  {/* 상태 뱃지 */}
+                  {cfg ? (
+                    <span className={`self-start text-[9px] font-bold px-1.5 py-0.5 rounded-full ${cfg.badgeBg}`}>
+                      {cfg.emoji} {cfg.label}
+                    </span>
+                  ) : (
+                    <span className="self-start text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-zinc-700 text-zinc-400">
+                      미완료
+                    </span>
+                  )}
+                  <p className={`text-xs font-semibold leading-snug line-clamp-3 ${cfg ? 'text-white/80' : 'text-white'}`}>
+                    {card.front}
+                  </p>
+                  {card.timestamp && (
+                    <p className="text-orange-400/50 font-mono text-[9px]">{card.timestamp}</p>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          {!done && (
+            <p className="text-center text-[10px] text-zinc-600 mt-4 mb-2">카드를 클릭해서 풀어보세요</p>
+          )}
+        </div>
       )}
     </div>
   )
