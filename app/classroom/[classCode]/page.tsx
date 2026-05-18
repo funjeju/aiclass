@@ -17,7 +17,8 @@ import DocentLogPanel from '@/components/classroom/DocentLogPanel'
 import { setDoc, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { downloadPdf } from '@/lib/downloadPdf'
-import QuizHeatmap from '@/components/classroom/QuizHeatmap'
+import QuizDashboard from '@/components/classroom/QuizDashboard'
+import type { CardSessionData } from '@/app/api/classroom/quiz-dashboard/route'
 
 interface StudentRow {
   uid: string
@@ -129,7 +130,9 @@ export default function ClassDashboard() {
   const [classroom, setClassroom] = useState<ClassRoom | null>(null)
   const [students, setStudents] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'students' | 'folders' | 'heatmap' | 'docent' | 'setup'>('students')
+  const [activeTab, setActiveTab] = useState<'students' | 'folders' | 'quiz-dashboard' | 'docent' | 'setup'>('students')
+  const [cardSessions, setCardSessions] = useState<CardSessionData[]>([])
+  const [loadingCards, setLoadingCards] = useState(false)
   const [folders, setFolders] = useState<any[]>([])
   const [selectedStudent, setSelectedStudent] = useState<StudentRow | null>(null)
   const [studentLogs, setStudentLogs] = useState<ActivityLog[]>([])
@@ -278,6 +281,21 @@ export default function ClassDashboard() {
         ? { ...f, distributedClassCodes: [...new Set([...(f.distributedClassCodes || []), classCode])] }
         : f
       ))
+
+      // 배포된 폴더 내 영상 중 비토론 + 퀴즈 없는 영상 자동 퀴즈 생성 (fire-and-forget)
+      const affectedIds = [...affected]
+      for (const fid of affectedIds) {
+        const videos = folderVideos[fid] || []
+        for (const v of videos) {
+          if (v.sessionId && !v.isDebate) {
+            fetch('/api/quiz/auto-generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId: v.sessionId }),
+            }).catch(() => {})
+          }
+        }
+      }
     } catch (e: any) {
       alert('배포 중 오류: ' + e.message)
     } finally {
@@ -618,16 +636,26 @@ export default function ClassDashboard() {
 
         {/* 탭 */}
         <div className="flex flex-wrap gap-2 mb-6">
-          {(['students', 'folders', 'heatmap', 'docent', 'setup'] as const).map(tab => (
+          {(['students', 'folders', 'quiz-dashboard', 'docent', 'setup'] as const).map(tab => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                setActiveTab(tab)
+                if (tab === 'quiz-dashboard' && !cardSessions.length && !loadingCards && user) {
+                  setLoadingCards(true)
+                  user.getIdToken().then(token =>
+                    fetch(`/api/classroom/quiz-dashboard?classCode=${classCode}`, {
+                      headers: { Authorization: `Bearer ${token}` },
+                    }).then(r => r.json()).then(d => setCardSessions(d.sessions || []))
+                  ).catch(() => {}).finally(() => setLoadingCards(false))
+                }
+              }}
               className={`px-5 py-2 rounded-xl text-sm font-bold transition-colors ${activeTab === tab ? 'bg-orange-500 text-white' : 'bg-[var(--overlay-subtle)] text-gray-400 hover:bg-[var(--overlay-default)]'}`}
             >
-              {tab === 'students' ? '👥 학생 현황'
-                : tab === 'folders' ? '📁 수업자료 관리'
-                : tab === 'heatmap' ? '🔥 퀴즈 히트맵'
-                : tab === 'docent'  ? '🎓 도슨트 질문'
+              {tab === 'students'       ? '👥 학생 현황'
+                : tab === 'folders'      ? '📁 수업자료 관리'
+                : tab === 'quiz-dashboard' ? '📊 퀴즈 대시보드'
+                : tab === 'docent'       ? '🎓 도슨트 질문'
                 : '⚙️ 클래스 설정'}
             </button>
           ))}
@@ -874,18 +902,19 @@ export default function ClassDashboard() {
           )
         })()}
 
-        {/* 히트맵 탭 */}
-        {activeTab === 'heatmap' && (
+        {/* 퀴즈 대시보드 탭 */}
+        {activeTab === 'quiz-dashboard' && (
           <div className="bg-[var(--bg-surface)] rounded-[28px] border border-[var(--border-default)] p-6">
             <div className="mb-5">
-              <h2 className="font-black text-base">🔥 퀴즈 오답 히트맵</h2>
+              <h2 className="font-black text-base">📊 퀴즈 대시보드</h2>
               <p className="text-xs text-gray-400 mt-1">
-                오답률이 높은 구간을 한눈에 파악하고, 다음 수업에서 집중 보충하세요.
-                <span className="text-red-400 font-bold ml-1">빨간색</span> = 오답 60% 이상 → 수업 개입 필요
+                영상 퀴즈와 퀴즈카드(ClassWall) 응답을 종합한 이해도 현황입니다.
               </p>
             </div>
-            <QuizHeatmap
+            <QuizDashboard
               heatmaps={heatmaps}
+              cardSessions={cardSessions}
+              loadingCards={loadingCards}
               folders={folders.map(f => ({ id: f.id, name: f.name, depth: f.depth, parentId: f.parentId }))}
               folderVideos={Object.fromEntries(
                 Object.entries(folderVideos).map(([fid, videos]) => [
