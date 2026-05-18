@@ -25,7 +25,7 @@ import AdBanner from '@/components/ads/AdBanner'
 import ContextualAdBanner from '@/components/ads/ContextualAdBanner'
 import SegmentedSummaryPanel from '@/components/summary/SegmentedSummaryPanel'
 import { useAuth } from '@/providers/AuthProvider'
-import { getSavedSummaryBySessionId, updateSummaryVisibility, getSavedWorksheetByVideo, type SavedWorksheet } from '@/lib/db'
+import { getSavedSummaryBySessionId, updateSummaryVisibility, getSavedWorksheetByVideo, getSharedWorksheetByVideoId, type SavedWorksheet } from '@/lib/db'
 import { getLocalUserId } from '@/lib/user'
 import { getCommentsBySession } from '@/lib/comments'
 import type { SavedSummary } from '@/lib/db'
@@ -411,12 +411,21 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
       .catch(() => {})
   }, [data, user])
 
-  // 영어 카테고리: 이 영상의 저장된 워크시트 캐시 조회
+  // 영어 카테고리: 워크시트 캐시 조회 (본인 → 공유 순)
   useEffect(() => {
-    if (!user?.uid || !data?.videoId || data.category !== 'english' || worksheetCacheChecked) return
+    if (!data?.videoId || data.category !== 'english' || worksheetCacheChecked) return
     setWorksheetCacheChecked(true)
-    getSavedWorksheetByVideo(user.uid, data.videoId)
-      .then(saved => { if (saved) setCachedWorksheet(saved) })
+    const ownCheck = user?.uid
+      ? getSavedWorksheetByVideo(user.uid, data.videoId)
+      : Promise.resolve(null)
+    ownCheck
+      .then(own => {
+        if (own) { setCachedWorksheet(own); return }
+        // 다른 학생이 생성한 공유 워크시트 확인
+        return getSharedWorksheetByVideoId(data.videoId).then(shared => {
+          if (shared) setCachedWorksheet(shared)
+        })
+      })
       .catch(() => {})
   }, [user?.uid, data?.videoId, data?.category, worksheetCacheChecked])
 

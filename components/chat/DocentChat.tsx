@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { useAuth } from '@/providers/AuthProvider'
+import { logDocentQuestion } from '@/lib/docentLog'
 
 interface ChatMsg {
   role: 'user' | 'model'
@@ -18,6 +20,7 @@ interface DocentChatProps {
   summaryData: unknown   // SummaryData JSON
   playerRef?: React.RefObject<YoutubePlayerRef | null>
   transcript?: string   // 원본 자막 전문
+  sessionId?: string    // 도슨트 로그 저장용
 }
 
 // 카테고리별 첫 질문 제안
@@ -80,7 +83,8 @@ function extractNearbyTranscript(transcript: string, currentSec: number, windowS
   return nearby || timed.slice(0, 20).map(t => `[${fmtTime(t.sec)}] ${t.text}`).join('\n')
 }
 
-export default function DocentChat({ title, category, summaryData, playerRef, transcript = '' }: DocentChatProps) {
+export default function DocentChat({ title, category, summaryData, playerRef, transcript = '', sessionId }: DocentChatProps) {
+  const { user, userProfile } = useAuth()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
@@ -167,6 +171,19 @@ export default function DocentChat({ title, category, summaryData, playerRef, tr
     const positionHint = currentSec !== null
       ? `[현재 재생 위치: ${fmtTime(currentSec)}]`
       : ''
+    const timestampLabel = currentSec !== null ? fmtTime(currentSec) : null
+
+    // 도슨트 질문 로그 저장 (학생/로그인 유저만, fire-and-forget)
+    if (sessionId && user) {
+      logDocentQuestion(
+        sessionId,
+        user.uid,
+        userProfile?.displayName || user.displayName || '익명',
+        userProfile?.classCode ?? null,
+        text.trim(),
+        timestampLabel,
+      ).catch(() => {})
+    }
 
     try {
       const res = await fetch('/api/docent-chat', {

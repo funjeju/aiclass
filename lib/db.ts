@@ -251,6 +251,16 @@ export async function deleteSavedWorksheet(id: string): Promise<void> {
   await deleteDoc(doc(db, 'saved_worksheets', id))
 }
 
+/** videoId 기준으로 누군가 생성한 워크시트 조회 (userId 무관) — 학생 간 공유 캐시 */
+export async function getSharedWorksheetByVideoId(videoId: string): Promise<SavedWorksheet | null> {
+  if (!videoId) return null
+  const q = query(collection(db, 'saved_worksheets'), where('videoId', '==', videoId), limit(1))
+  const snap = await getDocs(q)
+  if (snap.empty) return null
+  const d = snap.docs[0]
+  return { id: d.id, ...d.data() } as SavedWorksheet
+}
+
 // ─────────────────────────────────────────────
 // 유저 프로필
 // ─────────────────────────────────────────────

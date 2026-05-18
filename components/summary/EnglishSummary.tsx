@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import TimestampBadge from './TimestampBadge'
 import CopyButton from './CopyButton'
 import CommentBubble from '@/components/comments/CommentBubble'
+import SpeakerButton from '@/components/common/SpeakerButton'
 
 interface Props {
   data: EnglishSummaryType
@@ -65,7 +66,10 @@ export default function EnglishSummary({ data, onSeek, sessionId, commentCounts 
                       <CommentBubble sessionId={sessionId} segmentId={segId} segmentLabel={`핵심 표현 - "${expr.text.slice(0, 20)}"`} initialCount={commentCounts[segId] ?? 0} />
                     )}
                   </div>
-                  <p className="text-zinc-100 font-mono text-sm">&quot;{expr.text}&quot;</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-zinc-100 font-mono text-sm flex-1">&quot;{expr.text}&quot;</p>
+                    <SpeakerButton text={expr.text} />
+                  </div>
                   <p className="text-zinc-300 text-sm">→ {expr.meaning}</p>
                   <p className="text-blue-300 text-xs">💡 {expr.note}{' '}<TimestampBadge timestamp={expr.timestamp} onSeek={onSeek} /></p>
                 </div>
@@ -94,12 +98,20 @@ export default function EnglishSummary({ data, onSeek, sessionId, commentCounts 
                     const segId = `vocab-${i}`
                     return (
                       <TableRow key={i} id={`seg-${segId}`} className="border-zinc-800">
-                        <TableCell className="text-zinc-200 font-medium font-mono">{vocab.word}</TableCell>
+                        <TableCell className="text-zinc-200 font-medium font-mono">
+                          <div className="flex items-center gap-1.5">
+                            {vocab.word}
+                            <SpeakerButton text={vocab.word} />
+                          </div>
+                        </TableCell>
                         <TableCell className="text-zinc-300">{vocab.meaning}</TableCell>
                         <TableCell className="text-zinc-400 text-sm">
                           {vocab.example && (
                             <span>
-                              <span className="text-zinc-300 italic">{vocab.example}</span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-zinc-300 italic">{vocab.example}</span>
+                                <SpeakerButton text={vocab.example} />
+                              </span>
                               {vocab.example_ko && <span className="block text-zinc-500 text-xs">{vocab.example_ko}</span>}
                             </span>
                           )}

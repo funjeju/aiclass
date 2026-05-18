@@ -218,6 +218,15 @@ html.light .shadow-2xl {
 html.light .shadow-xl {
   box-shadow: 0 4px 18px rgba(0,0,0,0.08);
 }
+/* 퀴즈·카드 계열 파스텔 텍스트 → 라이트모드에서 진하게 */
+html.light .text-orange-100 { color: #9a3412; }  /* 플래시카드 정답 */
+html.light .text-orange-300 { color: #c2410c; }
+html.light .text-emerald-300 { color: #065f46; } /* 퀴즈 정답 표시 */
+html.light .text-red-300     { color: #991b1b; } /* 퀴즈 오답 표시 */
+html.light .text-blue-300    { color: #1e40af; }
+html.light .text-violet-300  { color: #5b21b6; }
+html.light .text-violet-400  { color: #6d28d9; }
+html.light .text-zinc-400    { color: #52525b; }
 /* ──────────────────────────────────────────────────────────── */
 
 

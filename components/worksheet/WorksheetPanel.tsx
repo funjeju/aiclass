@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react'
 import { WorksheetData, VocabItem, WorksheetQuestion } from '@/types/summary'
 import { saveWorksheet, type SavedWorksheet } from '@/lib/db'
+import SpeakerButton from '@/components/common/SpeakerButton'
 
 interface Props {
   worksheet: WorksheetData
@@ -47,6 +48,7 @@ function VocabTab({ words }: { words: VocabItem[] }) {
                 {w.pronunciation && (
                   <span className="text-[var(--text-subtle)] text-xs font-mono">{w.pronunciation}</span>
                 )}
+                <SpeakerButton text={w.word} />
               </div>
               <p className="text-orange-300 text-sm mt-0.5">{w.meaning}</p>
             </div>
@@ -54,7 +56,10 @@ function VocabTab({ words }: { words: VocabItem[] }) {
           </div>
           {flipped.has(i) && (
             <div className="px-4 pb-4 border-t border-[var(--border-subtle)] pt-3 space-y-1">
-              <p className="text-[var(--text-primary)] text-sm italic">"{w.example}"</p>
+              <div className="flex items-center gap-2">
+                <p className="text-[var(--text-primary)] text-sm italic flex-1">"{w.example}"</p>
+                {w.example && <SpeakerButton text={w.example} />}
+              </div>
               <p className="text-[var(--text-subtle)] text-xs">→ {w.exampleKo}</p>
             </div>
           )}
