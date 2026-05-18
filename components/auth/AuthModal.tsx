@@ -3,8 +3,12 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/providers/AuthProvider'
 import { buildStudentEmail } from '@/lib/classroom'
+import { signInAnonymously } from 'firebase/auth'
+import { doc, setDoc } from 'firebase/firestore'
+import { auth } from '@/lib/firebase'
+import { db } from '@/lib/firebase'
 
-type View = 'login' | 'signup' | 'forgot' | 'verify_sent' | 'student' | 'student_teacher' | 'student_credentials' | 'student_forgot' | 'student_forgot_sent'
+type View = 'login' | 'signup' | 'forgot' | 'verify_sent' | 'student' | 'student_teacher' | 'student_credentials' | 'student_forgot' | 'student_forgot_sent' | 'pin' | 'pin_name'
 
 interface Teacher {
   classCode: string
@@ -34,6 +38,11 @@ export default function AuthModal() {
   const [studentHint, setStudentHint] = useState('')
   const [helpMessage, setHelpMessage] = useState('이름 또는 비밀번호를 잊어버렸습니다.')
 
+  // 핀번호 로그인 전용 state
+  const [pinCode, setPinCode] = useState('')
+  const [pinClassCode, setPinClassCode] = useState('')
+  const [pinName, setPinName] = useState('')
+
   // 모달이 열릴 때마다 view와 폼 상태를 authModalView로 리셋
   useEffect(() => {
     if (authModalOpen) {
@@ -52,9 +61,10 @@ export default function AuthModal() {
 
   const switchView = (v: View) => {
     resetForm()
-    if (!v.startsWith('student')) {
+    if (!v.startsWith('student') && !v.startsWith('pin')) {
       setStudentName(''); setStudentPassword(''); setSchools([]); setTeachers([]); setSelectedSchool(''); setSelectedTeacher(null)
       setStudentHint(''); setHelpMessage('이름 또는 비밀번호를 잊어버렸습니다.')
+      setPinCode(''); setPinClassCode(''); setPinName('')
     }
     setView(v)
   }
@@ -125,6 +135,58 @@ export default function AuthModal() {
       setView('student_forgot_sent')
     } catch {
       setError('요청 전송 중 오류가 발생했습니다.')
+    } finally { setLoading(false) }
+  }
+
+  const handlePinValidate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (pinCode.length !== 6) { setError('6자리 핀번호를 입력해주세요.'); return }
+    setLoading(true); setError('')
+    try {
+      const res = await fetch('/api/pin/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: pinCode }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.error || '유효하지 않은 핀번호입니다.'); return }
+      setPinClassCode(data.classCode)
+      setView('pin_name')
+    } catch {
+      setError('서버 연결에 실패했습니다.')
+    } finally { setLoading(false) }
+  }
+
+  const handlePinLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pinName.trim()) { setError('이름을 입력해주세요.'); return }
+    setLoading(true); setError('')
+    try {
+      const cred = await signInAnonymously(auth)
+      await setDoc(doc(db, 'users', cred.user.uid), {
+        uid: cred.user.uid,
+        displayName: pinName.trim(),
+        studentName: pinName.trim(),
+        role: 'student',
+        classCode: pinClassCode,
+        isPinUser: true,
+        profileCompleted: true,
+        createdAt: new Date().toISOString(),
+      })
+      fetch('/api/classroom/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: cred.user.uid,
+          studentName: pinName.trim(),
+          classCode: pinClassCode,
+          type: 'pin_join',
+          value: {},
+        }),
+      }).catch(() => {})
+      closeAuthModal()
+    } catch (e: any) {
+      setError(e.message || '로그인에 실패했습니다.')
     } finally { setLoading(false) }
   }
 
@@ -299,6 +361,21 @@ export default function AuthModal() {
               </button>
               <h2 className="text-lg font-bold text-white text-center mb-1">학생 로그인</h2>
               <p className="text-[var(--text-subtle)] text-xs text-center mb-5">먼저 학교를 선택해주세요.</p>
+
+              {/* 핀번호 로그인 */}
+              <button
+                onClick={() => { setError(''); setPinCode(''); setView('pin') }}
+                className="w-full flex items-center justify-center gap-2 py-3 mb-4 bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 hover:border-orange-500/70 text-orange-300 font-bold text-sm rounded-2xl transition-all"
+              >
+                🔢 핀번호로 로그인
+              </button>
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="flex-1 h-px bg-[var(--overlay-default)]" />
+                <span className="text-[11px] text-[var(--text-subtle)]">또는 학교 선택</span>
+                <div className="flex-1 h-px bg-[var(--overlay-default)]" />
+              </div>
+
               {schools.length === 0 ? (
                 <p className="text-[var(--text-subtle)] text-xs text-center py-4">등록된 학교가 없습니다.</p>
               ) : (
@@ -548,6 +625,77 @@ export default function AuthModal() {
                 로그인 하러 가기
               </button>
             </div>
+          )}
+
+          {/* ── 핀번호 입력 ── */}
+          {view === 'pin' && (
+            <>
+              <button
+                onClick={() => { setError(''); setView('student') }}
+                className="flex items-center gap-1 text-xs text-[var(--text-subtle)] hover:text-white mb-5 transition-colors"
+              >
+                ← 학생 로그인
+              </button>
+              <div className="text-center mb-6">
+                <div className="text-3xl mb-2">🔢</div>
+                <h2 className="text-lg font-bold text-white mb-1">핀번호 입력</h2>
+                <p className="text-[var(--text-subtle)] text-xs">선생님이 알려준 6자리 핀번호를 입력하세요.</p>
+              </div>
+              <form onSubmit={handlePinValidate} className="flex flex-col gap-4">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pinCode}
+                  onChange={e => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="6자리 핀번호"
+                  className="w-full bg-[var(--bg-surface-2)] border border-[var(--border-default)] rounded-xl px-4 py-4 text-2xl font-mono font-bold text-white text-center tracking-[0.5em] placeholder:text-[var(--text-subtle)] placeholder:text-base placeholder:tracking-normal focus:outline-none focus:border-orange-500/50 transition-colors"
+                />
+                {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={loading || pinCode.length !== 6}
+                  className="w-full py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl text-sm transition-colors disabled:opacity-40"
+                >
+                  {loading ? '확인 중...' : '확인'}
+                </button>
+              </form>
+            </>
+          )}
+
+          {/* ── 핀번호 로그인: 이름 입력 ── */}
+          {view === 'pin_name' && (
+            <>
+              <button
+                onClick={() => { setError(''); setView('pin') }}
+                className="flex items-center gap-1 text-xs text-[var(--text-subtle)] hover:text-white mb-5 transition-colors"
+              >
+                ← 핀번호 다시 입력
+              </button>
+              <div className="text-center mb-6">
+                <div className="text-3xl mb-2">👋</div>
+                <h2 className="text-lg font-bold text-white mb-1">이름을 입력해주세요</h2>
+                <p className="text-[var(--text-subtle)] text-xs">출석부에 있는 이름을 정확히 입력하세요.</p>
+              </div>
+              <form onSubmit={handlePinLogin} className="flex flex-col gap-4">
+                <input
+                  type="text"
+                  value={pinName}
+                  onChange={e => setPinName(e.target.value)}
+                  placeholder="본인 이름"
+                  autoFocus
+                  className="w-full bg-[var(--bg-surface-2)] border border-[var(--border-default)] rounded-xl px-4 py-3 text-sm text-white text-center placeholder:text-[var(--text-subtle)] focus:outline-none focus:border-orange-500/50 transition-colors"
+                />
+                {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={loading || !pinName.trim()}
+                  className="w-full py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-2xl text-sm transition-colors disabled:opacity-40"
+                >
+                  {loading ? '입장 중...' : '입장하기'}
+                </button>
+              </form>
+            </>
           )}
 
           {/* ── 비밀번호 찾기 ── */}

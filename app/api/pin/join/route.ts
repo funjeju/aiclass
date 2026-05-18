@@ -5,8 +5,8 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 export async function POST(req: NextRequest) {
   try {
     const { pin, displayName } = await req.json()
-    if (!pin || !displayName?.trim()) {
-      return NextResponse.json({ error: 'PIN과 이름이 필요합니다.' }, { status: 400 })
+    if (!pin) {
+      return NextResponse.json({ error: 'PIN이 필요합니다.' }, { status: 400 })
     }
 
     initAdminApp()

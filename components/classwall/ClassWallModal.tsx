@@ -11,6 +11,92 @@ import SummaryShell from '@/components/summary/SummaryShell'
 import FlashcardTab from '@/components/pinboard/FlashcardTab'
 import { activateVote, deactivateVote, onVoteSessionChange, type VoteSession } from '@/lib/voteSession'
 
+// ── 선생님 전용: 퀴즈카드 AI 생성 ──────────────────────────────────────────────
+function QuizCardGenerator({ sessionId, data }: { sessionId: string; data: SummarizeResponse }) {
+  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [msg, setMsg] = useState('')
+
+  const handleGenerate = async () => {
+    setStatus('loading')
+    setMsg('')
+    try {
+      const res = await fetch('/api/quiz/auto-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      })
+      const json = await res.json()
+      if (json.success) {
+        setStatus('done')
+        setMsg(`${json.questionCount}개 퀴즈 생성 완료`)
+      } else if (json.skipped) {
+        setStatus('done')
+        setMsg(json.reason === 'quiz already exists' ? '이미 퀴즈가 있습니다' : `건너뜀: ${json.reason}`)
+      } else {
+        setStatus('error')
+        setMsg('생성 실패')
+      }
+    } catch {
+      setStatus('error')
+      setMsg('서버 오류')
+    }
+  }
+
+  const handleRegenerate = async () => {
+    setStatus('loading')
+    setMsg('')
+    try {
+      // quiz_sets 삭제 후 재생성
+      const { getFirestore, deleteDoc, doc: fsDoc } = await import('firebase/firestore')
+      const { app } = await import('@/lib/firebase')
+      const fs = getFirestore(app)
+      const cacheKey = data.videoId || sessionId
+      await deleteDoc(fsDoc(fs, 'quiz_sets', cacheKey))
+      const res = await fetch('/api/quiz/auto-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      })
+      const json = await res.json()
+      setStatus(json.success ? 'done' : 'error')
+      setMsg(json.success ? `${json.questionCount}개 재생성 완료` : '재생성 실패')
+    } catch {
+      setStatus('error')
+      setMsg('서버 오류')
+    }
+  }
+
+  return (
+    <div className="mb-4 p-3 rounded-xl border border-zinc-700 bg-zinc-900 flex items-center gap-3">
+      <span className="text-xs text-zinc-400 flex-1">
+        {status === 'idle' && 'AI 퀴즈카드가 없으면 자동 생성합니다.'}
+        {status === 'loading' && <span className="animate-pulse">생성 중...</span>}
+        {(status === 'done' || status === 'error') && (
+          <span className={status === 'done' ? 'text-emerald-400' : 'text-red-400'}>{msg}</span>
+        )}
+      </span>
+      {status !== 'loading' && (
+        <>
+          <button
+            onClick={handleGenerate}
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-orange-300 text-xs font-bold transition-colors"
+          >
+            🤖 AI 퀴즈 생성
+          </button>
+          {status === 'done' && msg.includes('완료') && (
+            <button
+              onClick={handleRegenerate}
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-zinc-400 text-xs transition-colors"
+            >
+              재생성
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 const CARD_COLORS = [
   { id: 'orange', dot: 'bg-orange-400' },
   { id: 'yellow', dot: 'bg-yellow-400' },
@@ -92,11 +178,34 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
   const [capturedSec, setCapturedSec]   = useState<number | null>(null)
   const [submitting, setSubmitting]     = useState(false)
 
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+
+  // isDebate를 prop이 아닌 Firestore에서 실시간으로 읽어옴
+  // (summaries 컬렉션 로드 시 isDebate 필드가 없는 경우 대비)
+  const [liveIsDebate, setLiveIsDebate] = useState(isDebate ?? false)
+  useEffect(() => {
+    const q = query(collection(db, 'saved_summaries'), where('sessionId', '==', sessionId))
+    return onSnapshot(q, snap => {
+      if (!snap.empty) setLiveIsDebate(snap.docs[0].data().isDebate ?? false)
+    })
+  }, [sessionId])
+
   const [voteSession, setVoteSession]   = useState<VoteSession | null>(null)
   const [voteTopicInput, setVoteTopicInput] = useState('')
   const [myStance, setMyStance]         = useState<string | null>(null)
   const [voteComment, setVoteComment]   = useState('')
   const [votingSubmitting, setVotingSubmitting] = useState(false)
+
+  const handleSeekTo = (sec: number) => {
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'command', func: 'seekTo', args: [sec, true] }),
+      '*'
+    )
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+      '*'
+    )
+  }
 
   useEffect(() => {
     const q = query(collection(db, 'comments'), where('sessionId', '==', sessionId))
@@ -208,7 +317,7 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
   // 토론용이면 퀴즈카드 탭 숨김
   const visibleTabs = ([
     { id: 'memo', label: '📝 메모잇' },
-    ...(!isDebate ? [{ id: 'quiz', label: '🃏 퀴즈카드' }] : []),
+    ...(!liveIsDebate ? [{ id: 'quiz', label: '🃏 퀴즈카드' }] : []),
     { id: 'vote', label: `📊 찬반${voteSession?.isActive ? ' 🔴' : ''}` },
   ] as const)
 
@@ -229,7 +338,8 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
           {data.videoId ? (
             <div className="aspect-video bg-black shrink-0">
               <iframe
-                src={`https://www.youtube.com/embed/${data.videoId}?autoplay=0&rel=0`}
+                ref={iframeRef}
+                src={`https://www.youtube.com/embed/${data.videoId}?autoplay=0&rel=0&enablejsapi=1`}
                 className="w-full h-full"
                 allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -284,8 +394,11 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
           </div>
 
           {/* ── 퀴즈카드 탭 ── */}
-          {cardMode === 'quiz' && !isDebate && (
+          {cardMode === 'quiz' && !liveIsDebate && (
             <div className="flex-1 overflow-y-auto p-4">
+              {isTeacher && (
+                <QuizCardGenerator sessionId={sessionId} data={data} />
+              )}
               <FlashcardTab data={data} userId={user?.uid} />
             </div>
           )}
@@ -464,8 +577,8 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
                         <div className="flex items-center gap-2">
                           <span className="text-base">📢</span>
                           <span className="text-amber-300 text-xs font-bold">{c.userDisplayName}</span>
-                          {c.timestamp != null && onSeekTo && (
-                            <button onClick={() => onSeekTo(c.timestamp!)} className="ml-1 text-orange-400/70 font-mono text-[10px] hover:text-orange-400">▶ {fmtSec(c.timestamp)}</button>
+                          {c.timestamp != null && (
+                            <button onClick={() => handleSeekTo(c.timestamp!)} className="ml-1 text-orange-400/70 font-mono text-[10px] hover:text-orange-400">▶ {fmtSec(c.timestamp)}</button>
                           )}
                           <span className="ml-auto text-[10px] text-zinc-600">
                             {c.createdAt?.toDate?.()?.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) ?? ''}
@@ -485,7 +598,7 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
                 ) : (
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-3 auto-rows-min">
                     {regularComments.map(c => (
-                      <ClassWallCard key={c.id} comment={c} isOwn={c.userId === user?.uid} onSeekTo={onSeekTo} />
+                      <ClassWallCard key={c.id} comment={c} isOwn={c.userId === user?.uid} onSeekTo={handleSeekTo} />
                     ))}
                     <div ref={cardsEndRef} />
                   </div>
