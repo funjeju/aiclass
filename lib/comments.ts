@@ -13,6 +13,8 @@ export interface Comment {
   text: string
   createdAt: any
   isAI?: boolean                // AI가 생성한 댓글
+  paddletColor?: string         // 패들렛 카드 배경 색상
+  paddletIcon?: string          // 패들렛 카드 아이콘
 }
 
 export async function getCommentsBySession(sessionId: string): Promise<Comment[]> {

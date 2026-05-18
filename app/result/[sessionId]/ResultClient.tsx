@@ -34,6 +34,7 @@ import { addBookmark, getBookmarks, deleteBookmark, secsToLabel, VideoBookmark }
 import { getVideoQuizzesBySession, getVideoQuizzesBySessionPublic, VideoQuiz } from '@/lib/videoQuiz'
 import VideoQuizManagerModal from '@/components/video-quiz/VideoQuizManagerModal'
 import VideoQuizPopup from '@/components/video-quiz/VideoQuizPopup'
+import PaddletModal from '@/components/paddlet/PaddletModal'
 
 const CATEGORY_INFO: Record<string, { label: string; icon: string; color: string }> = {
   recipe:  { label: '요리',    icon: '🍳', color: 'text-orange-400 border-orange-400' },
@@ -90,6 +91,7 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
   const [showRoomModal, setShowRoomModal] = useState(false)
   const [showBlogModal, setShowBlogModal] = useState(false)
   const [showShortsModal, setShowShortsModal] = useState(false)
+  const [showPaddletModal, setShowPaddletModal] = useState(false)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'segments' | 'reanalyze'>('summary')
   const [transcriptDisplayLang, setTranscriptDisplayLang] = useState<'ko' | 'en'>('ko')
@@ -1674,6 +1676,19 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
             </div>
           )}
 
+          {/* 패들렛 버튼 */}
+          <button
+            onClick={() => user ? setShowPaddletModal(true) : openAuthModal('login')}
+            className={`h-12 w-12 border transition-all rounded-xl flex items-center justify-center ${
+              showPaddletModal
+                ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400'
+                : 'border-[var(--border-default)] bg-[var(--bg-elevated)] text-white hover:bg-indigo-500/15 hover:border-indigo-500/30 hover:text-indigo-400'
+            }`}
+            title="패들렛 (토론 보드)"
+          >
+            <span className="text-lg leading-none">📋</span>
+          </button>
+
           {/* PDF 다운로드 버튼 */}
           <button
             onClick={handleDownloadPdf}
@@ -1991,6 +2006,15 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
             )}
           </div>
         </div>
+      )}
+
+      {/* 패들렛 모달 */}
+      {showPaddletModal && data && (
+        <PaddletModal
+          sessionId={sessionId}
+          data={data}
+          onClose={() => setShowPaddletModal(false)}
+        />
       )}
     </div>
   )
