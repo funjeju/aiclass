@@ -13,9 +13,12 @@ export interface Comment {
   text: string
   createdAt: any
   isAI?: boolean                // AI가 생성한 댓글
-  paddletColor?: string         // 패들렛 카드 배경 색상
-  paddletIcon?: string          // 패들렛 카드 아이콘
+  paddletColor?: string         // ClassWall 카드 배경 색상
+  paddletIcon?: string          // ClassWall 카드 아이콘
   pinned?: boolean              // 선생님이 상단 고정한 공지 카드
+  timestamp?: number            // 영상 타임스탬프 (초), null이면 전체 주제 의견
+  cardType?: 'memo' | 'vote'    // 카드 타입 (기본 memo)
+  stance?: 'agree' | 'disagree' | 'neutral'  // 찬반 카드 입장
 }
 
 export async function getCommentsBySession(sessionId: string): Promise<Comment[]> {

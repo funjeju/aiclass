@@ -74,12 +74,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return
       }
 
-      // 신규 유저 초기화 (이미 있으면 내부에서 스킵)
-      await initNewUserTokens(u.uid, u.displayName || '', u.photoURL || '', u.email || '')
+      // 익명(PIN) 유저: Firestore에 미리 프로필이 써져 있으므로 초기화 스킵
+      const isAnonymous = u.isAnonymous
+      if (!isAnonymous) {
+        await initNewUserTokens(u.uid, u.displayName || '', u.photoURL || '', u.email || '')
+      }
       const profile = await getUserProfile(u.uid)
       setUserProfile(profile)
-      // 프로필 미완성이면 온보딩 모달 띄움
-      setNeedsProfile(!profile?.profileCompleted)
+      // PIN 익명 유저는 온보딩 모달 없음
+      setNeedsProfile(!isAnonymous && !profile?.profileCompleted)
 
       // 학생 계정이면 로그인 로그 기록 (탭/세션당 1회 — 로그아웃 후 재로그인 시 재기록)
       if (profile?.role === 'student' && profile.classCode) {

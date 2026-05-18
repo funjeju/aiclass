@@ -712,6 +712,7 @@ export default function MyPage() {
   const [newSubFolderName, setNewSubFolderName] = useState('')
   const [shareOptionsId, setShareOptionsId] = useState<string | null>(null)
   const [pendingCount, setPendingCount] = useState(0)
+  const [reviewCount, setReviewCount] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [committedQuery, setCommittedQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -786,6 +787,11 @@ export default function MyPage() {
         // 친구 요청 배지
         if (user) {
           getPendingFriendRequests(user.uid).then(reqs => setPendingCount(reqs.length)).catch(() => {})
+          // 오늘 복습할 카드 수
+          fetch(`/api/review-schedule?uid=${user.uid}`)
+            .then(r => r.json())
+            .then(d => setReviewCount((d.items || []).length))
+            .catch(() => {})
         }
       } catch (e) {
         console.error('Failed to load mypage data:', e)
@@ -1487,11 +1493,16 @@ export default function MyPage() {
             </button>
             <button
               onClick={() => setActiveTab('quizzes')}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'quizzes' ? 'bg-[var(--bg-elevated-2)] text-[var(--text-primary)] shadow' : 'text-[var(--text-subtle)] hover:text-[var(--text-primary)]'
               }`}
             >
               🧩 퀴즈
+              {reviewCount > 0 && (
+                <span className="min-w-[1rem] h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center">
+                  {reviewCount > 99 ? '99+' : reviewCount}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setActiveTab('worksheets')}
@@ -1515,6 +1526,23 @@ export default function MyPage() {
           </div>
         </div>
       </div>
+
+      {/* 복습 알림 배너 (라이브러리 탭 상단, reviewCount > 0 일 때만) */}
+      {activeTab === 'library' && reviewCount > 0 && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-3">
+          <button
+            onClick={() => setActiveTab('quizzes')}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-orange-500/10 border border-orange-500/30 hover:bg-orange-500/15 transition-colors text-left"
+          >
+            <span className="text-xl shrink-0">🔔</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-orange-300">오늘 복습할 카드 {reviewCount}개가 있어요!</p>
+              <p className="text-xs text-zinc-500 mt-0.5">망각곡선 기반 스케줄 — 지금 복습하면 기억이 훨씬 오래가요</p>
+            </div>
+            <span className="text-xs text-orange-400 font-bold shrink-0">복습하기 →</span>
+          </button>
+        </div>
+      )}
 
       {/* 친구 탭 */}
       {activeTab === 'friends' && user && (

@@ -20,12 +20,19 @@ function getColorConfig(id?: string) {
   return CARD_COLORS.find(c => c.id === id) ?? CARD_COLORS[0]
 }
 
+function fmtSec(sec: number): string {
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 interface Props {
   comment: Comment
   isOwn: boolean
+  onSeekTo?: (sec: number) => void
 }
 
-export default function PaddletCard({ comment, isOwn }: Props) {
+export default function ClassWallCard({ comment, isOwn, onSeekTo }: Props) {
   const colorId  = comment.paddletColor ?? 'orange'
   const icon     = comment.paddletIcon ?? '✨'
   const color    = getColorConfig(colorId)
@@ -141,8 +148,19 @@ export default function PaddletCard({ comment, isOwn }: Props) {
       )}
 
       {/* Footer */}
-      {!editing && timeStr && (
-        <p className="text-[10px] text-white/25 text-right">{timeStr}</p>
+      {!editing && (
+        <div className="flex items-center justify-between gap-1">
+          {comment.timestamp != null ? (
+            <button
+              onClick={() => onSeekTo?.(comment.timestamp!)}
+              className="flex items-center gap-1 text-[10px] font-mono text-orange-400/70 hover:text-orange-400 transition-colors"
+              title="클릭하면 해당 시간으로 이동"
+            >
+              ▶ {fmtSec(comment.timestamp)}
+            </button>
+          ) : <span />}
+          {timeStr && <p className="text-[10px] text-white/25">{timeStr}</p>}
+        </div>
       )}
     </div>
   )

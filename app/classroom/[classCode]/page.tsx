@@ -14,7 +14,7 @@ import {
 import { getUserFolders, getSavedSummariesByFolder } from '@/lib/db'
 import { getBookmarks, VideoBookmark } from '@/lib/videoBookmark'
 import DocentLogPanel from '@/components/classroom/DocentLogPanel'
-import { setDoc, doc } from 'firebase/firestore'
+import { setDoc, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { downloadPdf } from '@/lib/downloadPdf'
 import QuizHeatmap from '@/components/classroom/QuizHeatmap'
@@ -143,6 +143,8 @@ export default function ClassDashboard() {
   const [pdfRef, setPdfRef] = useState<HTMLDivElement | null>(null)
   const [distributingFolder, setDistributingFolder] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [pinInfo, setPinInfo] = useState<{ pin: string; expiresAt: string } | null>(null)
+  const [generatingPin, setGeneratingPin] = useState(false)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [cleanupResult, setCleanupResult] = useState<{ deleted: number; deletedItems: number } | null>(null)
   const [videoPickerFolder, setVideoPickerFolder] = useState<{ id: string; name: string } | null>(null)
@@ -552,7 +554,7 @@ export default function ClassDashboard() {
             <h1 className="text-2xl font-black">{classroom.schoolName} {classroom.grade}학년 {classroom.classNum}반</h1>
             <p className="text-gray-400 text-sm mt-1">{students.length}명 등록</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <div className="bg-[var(--bg-base)] rounded-2xl px-5 py-3 border border-[var(--border-default)]">
               <p className="text-[10px] text-gray-500 mb-0.5">클래스 코드</p>
               <p className="text-xl font-black font-mono tracking-widest text-orange-400">{classCode}</p>
@@ -563,6 +565,43 @@ export default function ClassDashboard() {
             >
               {copied ? '복사됨 ✓' : '코드 복사'}
             </button>
+            {/* 임시 PIN 발급 */}
+            <div className="flex flex-col gap-1">
+              <button
+                onClick={async () => {
+                  if (!user) return
+                  setGeneratingPin(true)
+                  try {
+                    const token = await user.getIdToken()
+                    const res = await fetch('/api/pin/generate', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                      body: JSON.stringify({ classCode }),
+                    })
+                    if (res.ok) {
+                      const d = await res.json()
+                      setPinInfo(d)
+                    } else {
+                      alert('PIN 발급에 실패했습니다.')
+                    }
+                  } catch { alert('PIN 발급 중 오류가 발생했습니다.') }
+                  finally { setGeneratingPin(false) }
+                }}
+                disabled={generatingPin}
+                className="px-4 py-3 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 rounded-2xl text-blue-400 text-sm font-bold transition-colors disabled:opacity-50"
+              >
+                {generatingPin ? '발급 중...' : '🔑 임시 PIN 발급'}
+              </button>
+              {pinInfo && (
+                <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-3 py-2 text-center">
+                  <p className="text-blue-300 font-black font-mono text-2xl tracking-widest">{pinInfo.pin}</p>
+                  <p className="text-[10px] text-zinc-500 mt-0.5">
+                    <a href="/join" target="_blank" className="text-blue-400 hover:underline">/join</a>
+                    {' '}에서 입력 · {new Date(pinInfo.expiresAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 만료
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -746,6 +785,29 @@ export default function ClassDashboard() {
                                   className="flex-1 text-xs text-gray-200 truncate hover:text-orange-400 transition-colors">{item.title}</a>
                               : <p className="flex-1 text-xs text-gray-200 truncate">{item.title}</p>
                             }
+                            {/* 토론용 토글 */}
+                            {item.id && (
+                              <button
+                                onClick={async () => {
+                                  const next = !item.isDebate
+                                  await updateDoc(doc(db, 'saved_summaries', item.id), { isDebate: next })
+                                  setFolderVideos(prev => ({
+                                    ...prev,
+                                    [folder.id]: (prev[folder.id] || []).map((v: any) =>
+                                      v.id === item.id ? { ...v, isDebate: next } : v
+                                    ),
+                                  }))
+                                }}
+                                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                                  item.isDebate
+                                    ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                                    : 'bg-[var(--overlay-subtle)] text-gray-500 hover:text-blue-400 hover:bg-blue-500/10'
+                                }`}
+                                title={item.isDebate ? '토론용 해제' : '토론용으로 설정 (퀴즈카드 탭 숨김)'}
+                              >
+                                {item.isDebate ? '💬 토론중' : '💬 토론'}
+                              </button>
+                            )}
                             {hasQuiz && (
                               <button
                                 onClick={() => setQuizViewModal({ videoTitle: item.title, quiz: videoQuizSets[item.videoId] })}

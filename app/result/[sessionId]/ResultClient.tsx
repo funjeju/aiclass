@@ -34,7 +34,7 @@ import { addBookmark, getBookmarks, deleteBookmark, secsToLabel, VideoBookmark }
 import { getVideoQuizzesBySession, getVideoQuizzesBySessionPublic, VideoQuiz } from '@/lib/videoQuiz'
 import VideoQuizManagerModal from '@/components/video-quiz/VideoQuizManagerModal'
 import VideoQuizPopup from '@/components/video-quiz/VideoQuizPopup'
-import PaddletModal from '@/components/paddlet/PaddletModal'
+import ClassWallModal from '@/components/classwall/ClassWallModal'
 
 const CATEGORY_INFO: Record<string, { label: string; icon: string; color: string }> = {
   recipe:  { label: '요리',    icon: '🍳', color: 'text-orange-400 border-orange-400' },
@@ -91,7 +91,7 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
   const [showRoomModal, setShowRoomModal] = useState(false)
   const [showBlogModal, setShowBlogModal] = useState(false)
   const [showShortsModal, setShowShortsModal] = useState(false)
-  const [showPaddletModal, setShowPaddletModal] = useState(false)
+  const [showClassWallModal, setShowClassWallModal] = useState(false)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript' | 'segments' | 'reanalyze'>('summary')
   const [transcriptDisplayLang, setTranscriptDisplayLang] = useState<'ko' | 'en'>('ko')
@@ -1005,17 +1005,17 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
                   )}
                 </button>
               )}
-              {/* 패들렛 버튼 */}
+              {/* ClassWall 버튼 */}
               <button
-                onClick={() => user ? setShowPaddletModal(true) : openAuthModal('login')}
+                onClick={() => user ? setShowClassWallModal(true) : openAuthModal('login')}
                 className={`flex items-center gap-1 px-3 h-7 rounded-lg text-xs transition-colors border ${
-                  showPaddletModal
+                  showClassWallModal
                     ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400'
                     : 'bg-[var(--overlay-subtle)] hover:bg-indigo-500/15 border-[var(--border-subtle)] hover:border-indigo-500/30 text-zinc-400 hover:text-indigo-400'
                 }`}
-                title="패들렛 토론 보드"
+                title="ClassWall 토론 보드"
               >
-                📋 <span>패들렛</span>
+                📋 <span>ClassWall</span>
               </button>
               {/* 현재 시점 북마크 */}
               <div className="relative">
@@ -2034,12 +2034,18 @@ export default function ResultClient({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
-      {/* 패들렛 모달 */}
-      {showPaddletModal && data && (
-        <PaddletModal
+      {/* ClassWall 모달 */}
+      {showClassWallModal && data && (
+        <ClassWallModal
           sessionId={sessionId}
           data={data}
-          onClose={() => setShowPaddletModal(false)}
+          onClose={() => setShowClassWallModal(false)}
+          isDebate={data.isDebate}
+          getCurrentTime={() => playerRef.current?.getCurrentTime() ?? null}
+          onSeekTo={(sec) => {
+            playerRef.current?.seekTo(sec, true)
+            playerRef.current?.playVideo()
+          }}
         />
       )}
     </div>

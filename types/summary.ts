@@ -169,4 +169,5 @@ export interface SummarizeResponse {
   reportSummary?: string      // 보고서형 서술 요약 (PDF용)
   ytCommentSummary?: string   // 유튜브 댓글 방향성 AI 요약 (~280자)
   pdfUrl?: string             // Firebase Storage PDF 원본 URL
+  isDebate?: boolean          // 토론용 수업 — ClassWall 퀴즈카드 탭 숨김
 }
