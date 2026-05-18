@@ -47,11 +47,9 @@ function QuizCardGenerator({ sessionId, data }: { sessionId: string; data: Summa
     setMsg('')
     try {
       // quiz_sets 삭제 후 재생성
-      const { getFirestore, deleteDoc, doc: fsDoc } = await import('firebase/firestore')
-      const { app } = await import('@/lib/firebase')
-      const fs = getFirestore(app)
+      const { deleteDoc, doc: fsDoc } = await import('firebase/firestore')
       const cacheKey = data.videoId || sessionId
-      await deleteDoc(fsDoc(fs, 'quiz_sets', cacheKey))
+      await deleteDoc(fsDoc(db, 'quiz_sets', cacheKey))
       const res = await fetch('/api/quiz/auto-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
