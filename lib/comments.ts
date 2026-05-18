@@ -15,6 +15,7 @@ export interface Comment {
   isAI?: boolean                // AI가 생성한 댓글
   paddletColor?: string         // 패들렛 카드 배경 색상
   paddletIcon?: string          // 패들렛 카드 아이콘
+  pinned?: boolean              // 선생님이 상단 고정한 공지 카드
 }
 
 export async function getCommentsBySession(sessionId: string): Promise<Comment[]> {
