@@ -59,10 +59,21 @@ function extractFlashcards(data: SummarizeResponse): Flashcard[] {
 }
 
 const META_CONFIG = {
-  complete: { emoji: '✅', label: '완전이해', hint: '7일 후 복습', cardBg: 'bg-emerald-500/15', cardBorder: 'border-emerald-500/40', badgeBg: 'bg-emerald-500/20 text-emerald-300', btn: 'border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/15' },
-  confused:  { emoji: '🤔', label: '알쏭달쏭',  hint: '2일 후 복습', cardBg: 'bg-yellow-500/15',  cardBorder: 'border-yellow-500/40',  badgeBg: 'bg-yellow-500/20 text-yellow-300',  btn: 'border-yellow-500/50 text-yellow-400 hover:bg-yellow-500/15' },
-  unknown:   { emoji: '❓', label: '전혀모름',   hint: '내일 복습',   cardBg: 'bg-red-500/15',     cardBorder: 'border-red-500/40',     badgeBg: 'bg-red-500/20 text-red-300',       btn: 'border-red-500/50 text-red-400 hover:bg-red-500/15' },
+  complete: { emoji: '✅', label: '완전이해', hint: '7일 후 복습', cardBg: 'bg-emerald-100', cardBorder: 'border-emerald-300', badgeBg: 'bg-emerald-200 text-emerald-800', btn: 'border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' },
+  confused:  { emoji: '🤔', label: '알쏭달쏭',  hint: '2일 후 복습', cardBg: 'bg-amber-100',   cardBorder: 'border-amber-300',   badgeBg: 'bg-amber-200 text-amber-800',   btn: 'border-amber-400 bg-amber-50 text-amber-700 hover:bg-amber-100' },
+  unknown:   { emoji: '❓', label: '전혀모름',   hint: '내일 복습',   cardBg: 'bg-rose-100',    cardBorder: 'border-rose-300',    badgeBg: 'bg-rose-200 text-rose-800',     btn: 'border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100' },
 } as const
+
+const CARD_PASTEL = [
+  'bg-sky-100 border-sky-200',
+  'bg-violet-100 border-violet-200',
+  'bg-rose-100 border-rose-200',
+  'bg-amber-100 border-amber-200',
+  'bg-emerald-100 border-emerald-200',
+  'bg-pink-100 border-pink-200',
+  'bg-teal-100 border-teal-200',
+  'bg-orange-100 border-orange-200',
+]
 
 type MetaLevel = keyof typeof META_CONFIG
 
@@ -154,7 +165,7 @@ export default function FlashcardTab({ data, userId }: Props) {
 
   if (!externalLoaded) {
     return (
-      <div className="flex items-center justify-center h-full py-16 text-zinc-600 text-sm animate-pulse">
+      <div className="flex items-center justify-center h-full py-16 text-zinc-400 text-sm animate-pulse">
         퀴즈 불러오는 중...
       </div>
     )
@@ -162,7 +173,7 @@ export default function FlashcardTab({ data, userId }: Props) {
 
   if (!cards.length) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-600 py-16">
+      <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400 py-16">
         <span className="text-4xl">🃏</span>
         <p className="text-sm text-center">이 영상 유형은<br />퀴즈카드를 지원하지 않아요</p>
       </div>
@@ -224,13 +235,13 @@ export default function FlashcardTab({ data, userId }: Props) {
     <div className="flex flex-col h-full gap-3">
       {/* 진행 표시 */}
       <div className="flex items-center gap-2 shrink-0">
-        <div className="flex-1 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+        <div className="flex-1 h-1.5 bg-zinc-700 rounded-full overflow-hidden">
           <div
-            className="h-full bg-orange-500 transition-all duration-300 rounded-full"
+            className="h-full bg-orange-400 transition-all duration-300 rounded-full"
             style={{ width: `${(ratedCount / total) * 100}%` }}
           />
         </div>
-        <span className="text-[10px] text-zinc-500 shrink-0">{ratedCount}/{total}</span>
+        <span className="text-[10px] text-zinc-300 shrink-0">{ratedCount}/{total}</span>
       </div>
 
       {done && !activeCard ? (
@@ -238,19 +249,19 @@ export default function FlashcardTab({ data, userId }: Props) {
         <div className="flex flex-col items-center justify-center flex-1 gap-4 text-center">
           <span className="text-5xl">🎉</span>
           <p className="text-white font-bold">모든 카드 완료!</p>
-          <p className="text-zinc-500 text-xs">망각곡선에 따라 복습 일정이 잡혔어요.</p>
+          <p className="text-zinc-300 text-xs">망각곡선에 따라 복습 일정이 잡혔어요.</p>
           <div className="flex flex-wrap gap-3 justify-center mt-1">
             {(Object.entries(META_CONFIG) as [MetaLevel, typeof META_CONFIG[MetaLevel]][]).map(([level, cfg]) => (
               <div key={level} className="flex items-center gap-1.5 text-xs">
                 <span>{cfg.emoji}</span>
-                <span className="text-zinc-400">{Object.values(rated).filter(r => r === level).length}개</span>
-                <span className="text-zinc-600">({cfg.hint})</span>
+                <span className="text-zinc-300">{Object.values(rated).filter(r => r === level).length}개</span>
+                <span className="text-zinc-400">({cfg.hint})</span>
               </div>
             ))}
           </div>
           <button
             onClick={() => { setRated({}); setActiveIdx(null); setFlipped(false) }}
-            className="mt-2 px-4 py-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white text-xs border border-zinc-700 transition-colors"
+            className="mt-2 px-4 py-2 rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs border border-amber-200 font-semibold transition-colors"
           >
             다시 풀기
           </button>
@@ -262,21 +273,21 @@ export default function FlashcardTab({ data, userId }: Props) {
           <div className="flex items-center justify-between shrink-0">
             <button
               onClick={closeCard}
-              className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
+              className="flex items-center gap-1 text-xs text-zinc-300 hover:text-white transition-colors"
             >
               ← 목록으로
             </button>
-            <span className="text-[10px] text-zinc-600">{activeIdx! + 1} / {total}</span>
+            <span className="text-[10px] text-zinc-400">{activeIdx! + 1} / {total}</span>
             <div className="flex gap-1">
               <button
                 onClick={() => activeIdx! > 0 && openCard(activeIdx! - 1)}
                 disabled={activeIdx === 0}
-                className="text-xs text-zinc-600 hover:text-zinc-300 disabled:opacity-20 px-1"
+                className="text-xs text-zinc-400 hover:text-white disabled:opacity-20 px-1"
               >◀</button>
               <button
                 onClick={() => activeIdx! < total - 1 && openCard(activeIdx! + 1)}
                 disabled={activeIdx === total - 1}
-                className="text-xs text-zinc-600 hover:text-zinc-300 disabled:opacity-20 px-1"
+                className="text-xs text-zinc-400 hover:text-white disabled:opacity-20 px-1"
               >▶</button>
             </div>
           </div>
@@ -286,10 +297,10 @@ export default function FlashcardTab({ data, userId }: Props) {
             onClick={() => !flipped && setFlipped(true)}
             className={`flex-1 min-h-[200px] rounded-2xl border flex flex-col items-center justify-center p-6 transition-all duration-200 cursor-pointer text-center relative ${
               rated[activeCard.idx]
-                ? `${META_CONFIG[rated[activeCard.idx]].cardBg} ${META_CONFIG[rated[activeCard.idx]].cardBorder} opacity-80`
+                ? `${META_CONFIG[rated[activeCard.idx]].cardBg} ${META_CONFIG[rated[activeCard.idx]].cardBorder}`
                 : flipped
-                ? 'bg-orange-500/10 border-orange-500/40'
-                : 'bg-zinc-800 border-zinc-700 hover:border-orange-500/30'
+                ? 'bg-sky-50 border-sky-200'
+                : 'bg-amber-50 border-amber-200 hover:border-amber-300'
             }`}
           >
             {rated[activeCard.idx] && (
@@ -299,14 +310,14 @@ export default function FlashcardTab({ data, userId }: Props) {
             )}
             {!flipped ? (
               <>
-                <p className="text-[10px] text-zinc-500 mb-4 uppercase tracking-wider">탭하면 뒤집기</p>
-                <p className="text-white text-xl font-bold leading-relaxed">{activeCard.front}</p>
-                {activeCard.timestamp && <p className="text-orange-400/60 font-mono text-xs mt-3">{activeCard.timestamp}</p>}
+                <p className="text-[10px] text-amber-500 mb-4 uppercase tracking-wider font-semibold">탭하면 뒤집기</p>
+                <p className="text-zinc-800 text-xl font-bold leading-relaxed">{activeCard.front}</p>
+                {activeCard.timestamp && <p className="text-orange-500/70 font-mono text-xs mt-3">{activeCard.timestamp}</p>}
               </>
             ) : (
               <>
-                <p className="text-[10px] text-zinc-500 mb-4 uppercase tracking-wider">뒷면</p>
-                <p className="text-zinc-200 text-base leading-relaxed whitespace-pre-wrap">{activeCard.back}</p>
+                <p className="text-[10px] text-sky-500 mb-4 uppercase tracking-wider font-semibold">정답</p>
+                <p className="text-zinc-700 text-base leading-relaxed whitespace-pre-wrap">{activeCard.back}</p>
               </>
             )}
           </div>
@@ -314,7 +325,7 @@ export default function FlashcardTab({ data, userId }: Props) {
           {/* 3단계 평가 */}
           {flipped && !rated[activeCard.idx] && (
             <div className="space-y-2 shrink-0">
-              <p className="text-center text-[10px] text-zinc-500">이 카드를 얼마나 이해했나요?</p>
+              <p className="text-center text-[10px] text-zinc-400">이 카드를 얼마나 이해했나요?</p>
               <div className="flex gap-2">
                 {(Object.entries(META_CONFIG) as [MetaLevel, typeof META_CONFIG[MetaLevel]][]).map(([level, cfg]) => (
                   <button
@@ -325,7 +336,7 @@ export default function FlashcardTab({ data, userId }: Props) {
                   >
                     <span className="block text-lg mb-0.5">{cfg.emoji}</span>
                     <span className="block">{cfg.label}</span>
-                    <span className="block text-[9px] opacity-60 mt-0.5">{cfg.hint}</span>
+                    <span className="block text-[9px] opacity-70 mt-0.5">{cfg.hint}</span>
                   </button>
                 ))}
               </div>
@@ -333,13 +344,13 @@ export default function FlashcardTab({ data, userId }: Props) {
           )}
 
           {flipped && rated[activeCard.idx] && (
-            <p className="text-center text-xs text-zinc-500 shrink-0">
+            <p className="text-center text-xs text-zinc-400 shrink-0">
               {META_CONFIG[rated[activeCard.idx]].emoji} {META_CONFIG[rated[activeCard.idx]].hint}에 다시 출제돼요
             </p>
           )}
 
           {!flipped && (
-            <p className="text-center text-[10px] text-zinc-600 shrink-0">카드를 탭해서 답 확인 후 평가하세요</p>
+            <p className="text-center text-[10px] text-zinc-400 shrink-0">카드를 탭해서 답 확인 후 평가하세요</p>
           )}
         </div>
       ) : (
@@ -349,14 +360,13 @@ export default function FlashcardTab({ data, userId }: Props) {
             {cards.map((card, i) => {
               const rating = rated[card.idx]
               const cfg = rating ? META_CONFIG[rating] : null
+              const pastel = CARD_PASTEL[i % CARD_PASTEL.length]
               return (
                 <button
                   key={card.idx}
                   onClick={() => openCard(i)}
                   className={`rounded-xl border p-3 text-left flex flex-col gap-1.5 transition-all hover:scale-[1.02] active:scale-[0.98] relative ${
-                    cfg
-                      ? `${cfg.cardBg} ${cfg.cardBorder}`
-                      : 'bg-zinc-800 border-zinc-700 hover:border-zinc-500'
+                    cfg ? `${cfg.cardBg} ${cfg.cardBorder}` : pastel
                   }`}
                 >
                   {/* 상태 뱃지 */}
@@ -365,22 +375,22 @@ export default function FlashcardTab({ data, userId }: Props) {
                       {cfg.emoji} {cfg.label}
                     </span>
                   ) : (
-                    <span className="self-start text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-zinc-700 text-zinc-400">
+                    <span className="self-start text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/60 text-zinc-600">
                       미완료
                     </span>
                   )}
-                  <p className={`text-xs font-semibold leading-snug line-clamp-3 ${cfg ? 'text-white/80' : 'text-white'}`}>
+                  <p className="text-xs font-semibold leading-snug line-clamp-3 text-zinc-800">
                     {card.front}
                   </p>
                   {card.timestamp && (
-                    <p className="text-orange-400/50 font-mono text-[9px]">{card.timestamp}</p>
+                    <p className="text-orange-600/60 font-mono text-[9px]">{card.timestamp}</p>
                   )}
                 </button>
               )
             })}
           </div>
           {!done && (
-            <p className="text-center text-[10px] text-zinc-600 mt-4 mb-2">카드를 클릭해서 풀어보세요</p>
+            <p className="text-center text-[10px] text-zinc-400 mt-4 mb-2">카드를 클릭해서 풀어보세요</p>
           )}
         </div>
       )}

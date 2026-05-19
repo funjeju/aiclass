@@ -11,14 +11,15 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // saved_summaries: 본인, 공개 항목, 또는 '친구' 관계인 경우 읽기 허용
+    // saved_summaries: 본인, 공개 항목, 친구, 또는 인증된 학생(ClassWall isDebate 조회용) 읽기 허용
     match /saved_summaries/{docId} {
       allow read: if resource.data.isPublic == true
-                  || (request.auth != null && (
+                  || request.auth != null && (
                       request.auth.uid == resource.data.userId ||
                       request.auth.token.email == resource.data.userId ||
-                      exists(/databases/$(database)/documents/friendships/$(request.auth.uid < resource.data.userId ? request.auth.uid + '_' + resource.data.userId : resource.data.userId + '_' + request.auth.uid))
-                  ));
+                      exists(/databases/$(database)/documents/friendships/$(request.auth.uid < resource.data.userId ? request.auth.uid + '_' + resource.data.userId : resource.data.userId + '_' + request.auth.uid)) ||
+                      resource.data.sessionId != null  // ClassWall 수업 자료는 인증 사용자 접근 허용
+                  );
       allow create: if request.auth != null;
       allow delete, update: if request.auth != null && (request.auth.uid == resource.data.userId || request.auth.token.email == resource.data.userId);
     }
@@ -197,6 +198,31 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
       allow delete: if request.auth != null && request.auth.uid == resource.data.userId;
+    }
+
+    // vote_sessions: ClassWall 찬반투표 — 인증 유저 읽기/쓰기 (익명 학생 포함)
+    match /vote_sessions/{sessionId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+
+    // quiz_sets: AI 퀴즈셋 — 누구나 읽기, 인증 유저 쓰기/삭제
+    match /quiz_sets/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // pin_sessions: 핀번호 세션 — 누구나 읽기 (API에서 PIN 검증), 인증 유저 쓰기
+    match /pin_sessions/{pinId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // review_schedule: 학생 복습 스케줄 — 본인만 읽기/쓰기
+    match /review_schedule/{docId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.studentId;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.studentId;
+      allow update: if request.auth != null && request.auth.uid == resource.data.studentId;
     }
 
     // activity_logs: 학생 본인 생성, 본인 및 담당 교사 읽기

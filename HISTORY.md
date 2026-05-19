@@ -5,6 +5,55 @@
 
 ---
 
+## 2026-05-19
+
+### [기능] ClassWall — 수업용 실시간 인터랙션 시스템 (신규)
+- **개요**: 선생님이 영상 수업 중 학생들과 실시간으로 메모·퀴즈·찬반투표를 함께 하는 전체화면 오버레이
+- **신규 파일**:
+  - `components/classwall/ClassWallModal.tsx` — 메인 모달. 좌: 영상+요약/자막 탭, 우: 메모잇/퀴즈카드/찬반투표 탭
+  - `components/classwall/ClassWallCard.tsx` — 메모잇 개별 카드 컴포넌트
+  - `lib/voteSession.ts` — 찬반투표 세션 활성화·비활성화·실시간 구독 유틸
+  - `app/api/quiz/auto-generate/route.ts` — AI 퀴즈카드 자동생성 API (영상 요약 기반 → quiz_sets 저장)
+  - `app/api/pin/join/route.ts` — PIN 번호 검증 API (pin_sessions 조회 → classCode 반환)
+- **주요 기능**:
+  - 메모잇: 색상·아이콘 선택, 타임스탬프 첨부, 선생님 공지 고정(pinned)
+  - 퀴즈카드: AI 자동생성 + 선생님 수동 추가, FlashcardTab 연동
+  - 찬반투표: 선생님이 주제 입력 후 시작 → 학생 찬성/반대/중립 투표 + 도넛 차트 실시간 집계
+  - isDebate 모드: onSnapshot으로 saved_summaries 실시간 구독 → 토론 수업 시 퀴즈탭 즉시 숨김
+
+### [기능] 핀번호 로그인 — 모달 내 인라인 처리
+- **내용**: 학생이 `/join` 페이지 이동 없이 AuthModal 안에서 PIN 6자리 입력 → 이름 입력 → 입장
+- **구현**: `components/auth/AuthModal.tsx`에 `pin` / `pin_name` 뷰 추가. `signInAnonymously` 후 `users/{uid}` 문서 생성(isPinUser:true, role:student, classCode)
+- **API**: `app/api/pin/join/route.ts` — displayName 필드 optional로 완화 (PIN만으로 검증)
+
+### [기능] 퀴즈카드 양방향 연동
+- **내용**: ClassWall에서 생성한 퀴즈가 결과 페이지 영상 팝업에도 나오고, 반대로 결과 페이지 퀴즈도 ClassWall에 표시
+- **FlashcardTab 확장** (`components/pinboard/FlashcardTab.tsx`): quiz_sets(idx 1000+)와 video_quizzes(idx 2000+) 두 컬렉션 병합 로드
+- **ResultClient 확장** (`app/result/[sessionId]/ResultClient.tsx`): quiz_sets 중 multiple_choice + timestamp 있는 항목 → VideoQuiz 포맷 변환 → 영상 팝업 트리거로 추가
+- **타입** (`types/summary.ts`): QuizQuestion에 `timestamp?: string` 필드 추가
+
+### [개선] AI 퀴즈 품질 개선
+- **증상**: 초등학교 3학년 수학 영상인데 교사 관점 질문("이 단원에서 배우는...")이 생성됨
+- **원인**: 프롬프트가 대상 학년·과목을 파악하지 않고 자막 요약만 기반으로 생성
+- **해결**: `lib/claude.ts` learning 카테고리 프롬프트를 "① 제목에서 대상 학년/과목 파악 → ② 과목 특성에 맞는 문제 유형 출제" 2단계로 재작성. 교사 관점 질문·자막 단순 요약 명시적 금지
+
+### [버그] 찬반투표 시작 버튼 작동 안 함
+- **증상**: 투표 시작 버튼 클릭 시 아무 반응 없음, 콘솔에 permission-denied 에러
+- **원인**: `vote_sessions` 컬렉션에 Firestore 보안 규칙이 없어 기본 deny 적용
+- **해결**: `firestore.rules`에 vote_sessions, quiz_sets, pin_sessions, review_schedule 4개 컬렉션 규칙 추가. saved_summaries read 규칙에 인증된 익명 사용자(학생) 포함. 즉시 배포 완료
+
+### [버그] 타임스탬프 클릭 시 영상 이동 안 함
+- **증상**: ClassWall 안에서 타임스탬프 클릭해도 YouTube 영상이 해당 시점으로 이동하지 않음
+- **원인**: iframe src에 `enablejsapi=1` 파라미터 누락
+- **해결**: `ClassWallModal.tsx` iframe src에 파라미터 추가, `handleSeekTo`가 postMessage로 `seekTo` + `playVideo` 명령 전송
+
+### [개선] ClassWall UI 가독성
+- **탭 버튼**: 비활성 탭 `text-zinc-500 → text-zinc-300`
+- **투표 입력창**: `bg-zinc-800 border-zinc-700 placeholder-zinc-500 → bg-zinc-700 border-zinc-500 placeholder-zinc-300`
+- **FlashcardTab 파스텔**: 어두운 zinc 카드 → sky/violet/rose/amber 등 8색 파스텔 순환. 플립카드 전면 amber-50, 뒷면 sky-50. 평가 버튼도 pastel 계열
+
+---
+
 ## 2026-04-28
 
 ### [기능] 크롬 익스텐션 신규

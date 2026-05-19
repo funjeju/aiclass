@@ -385,7 +385,7 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
           <div className="flex border-b border-zinc-800 shrink-0">
             {visibleTabs.map(t => (
               <button key={t.id} onClick={() => setCardMode(t.id as any)}
-                className={`px-4 py-2.5 text-xs font-semibold transition-colors ${cardMode === t.id ? 'text-white border-b-2 border-orange-500' : 'text-zinc-500 hover:text-zinc-300'}`}>
+                className={`px-4 py-2.5 text-xs font-semibold transition-colors ${cardMode === t.id ? 'text-white border-b-2 border-orange-500' : 'text-zinc-300 hover:text-white'}`}>
                 {t.label}
               </button>
             ))}
@@ -414,7 +414,7 @@ export default function ClassWallModal({ sessionId, data, onClose, getCurrentTim
                             value={voteTopicInput}
                             onChange={e => setVoteTopicInput(e.target.value)}
                             placeholder="투표 주제 입력 (예: 선의의 거짓말은 허용해야 한다)"
-                            className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-orange-500/50 placeholder-zinc-500"
+                            className="flex-1 bg-zinc-700 border border-zinc-500 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-orange-400 placeholder-zinc-300"
                           />
                           <button
                             onClick={() => user && activateVote(sessionId, voteTopicInput, user.uid)}
