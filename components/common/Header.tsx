@@ -49,10 +49,14 @@ export default function Header({ title = 'SSOKTUBE' }: { title?: string }) {
 
   const pathname = usePathname()
   const isOnSquare = pathname === '/square'
+  const isOnHub = pathname === '/'
 
   const isTeacher = userProfile?.role === 'teacher'
   const isStudent = userProfile?.role === 'student'
   const classCode = userProfile?.classCode
+
+  const isOnHome = pathname === '/'
+  const isOnClasstube = pathname === '/classtube' || pathname.startsWith('/classtube/')
 
   return (
     <>
@@ -85,18 +89,22 @@ export default function Header({ title = 'SSOKTUBE' }: { title?: string }) {
                 <Link href={`/classroom/${classCode}`} onClick={handleNav} className="text-emerald-400 hover:text-emerald-300 transition-colors font-bold">
                   🏫 내 클래스
                 </Link>
-                {isOnSquare
-                  ? <Link href="/" onClick={handleNav} className="text-orange-400 hover:text-orange-300 active:opacity-60 active:scale-95 transition-all font-bold select-none">✦ 요약하기</Link>
-                  : <Link href="/square" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">SQUARE K</Link>
+                {isOnHub
+                  ? <Link href="/classtube" onClick={handleNav} className="text-orange-400 hover:text-orange-300 active:opacity-60 active:scale-95 transition-all font-bold select-none">🎬 CLASSTUBE</Link>
+                  : isOnSquare
+                    ? <Link href="/" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">← 도구함</Link>
+                    : <Link href="/square" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">SQUARE K</Link>
                 }
               </>
             ) : (
               /* 일반 계정 */
               <>
                 <Link href="/mypage" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">My Page</Link>
-                {isOnSquare
-                  ? <Link href="/" onClick={handleNav} className="text-orange-400 hover:text-orange-300 active:opacity-60 active:scale-95 transition-all font-bold select-none">✦ 요약하기</Link>
-                  : <Link href="/square" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">SQUARE K</Link>
+                {isOnHub
+                  ? <Link href="/classtube" onClick={handleNav} className="text-orange-400 hover:text-orange-300 active:opacity-60 active:scale-95 transition-all font-bold select-none">🎬 CLASSTUBE</Link>
+                  : isOnSquare
+                    ? <Link href="/" onClick={handleNav} className="text-orange-400 hover:text-orange-300 active:opacity-60 active:scale-95 transition-all font-bold select-none">← 도구함</Link>
+                    : <Link href="/square" onClick={handleNav} className="text-[var(--text-muted)] hover:text-white active:opacity-60 active:scale-95 transition-all select-none">SQUARE K</Link>
                 }
               </>
             )}
@@ -136,13 +144,21 @@ export default function Header({ title = 'SSOKTUBE' }: { title?: string }) {
           </button>
 
           {/* 모바일: 현재 페이지에 따라 버튼 전환 */}
-          {isOnSquare ? (
+          {isOnHub ? (
             <Link
-              href="/"
+              href="/classtube"
               onClick={handleNav}
               className="md:hidden flex items-center px-2.5 py-1 rounded-lg text-xs font-black text-orange-400 hover:bg-orange-500/10 active:bg-orange-500/25 active:scale-95 transition-all border border-orange-500/20 whitespace-nowrap select-none"
             >
-              ✦ 요약하기
+              🎬 CLASSTUBE
+            </Link>
+          ) : isOnSquare ? (
+            <Link
+              href="/"
+              onClick={handleNav}
+              className="md:hidden flex items-center px-2.5 py-1 rounded-lg text-xs font-black text-[var(--text-muted)] hover:bg-[var(--overlay-subtle)] active:scale-95 transition-all border border-[var(--border-subtle)] whitespace-nowrap select-none"
+            >
+              ← 도구함
             </Link>
           ) : (
             <Link

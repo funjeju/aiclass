@@ -62,14 +62,6 @@ export default function RootLayout({
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3976821769415958"
           crossOrigin="anonymous"
         />
-        {/* FOUC 방지: 렌더 전에 저장된 테마 클래스 즉시 적용 */}
-        <script dangerouslySetInnerHTML={{ __html: `
-          (function(){
-            var t = localStorage.getItem('theme') || 'dark';
-            document.documentElement.classList.toggle('dark', t === 'dark');
-            document.documentElement.classList.toggle('light', t === 'light');
-          })()
-        `}} />
         {/* Naver Analytics */}
         <Script
           id="naver-analytics"
